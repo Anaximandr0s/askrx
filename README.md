@@ -1,5 +1,23 @@
 # AskRx
 
+<p align="center">
+  <img src="https://img.shields.io/badge/Python-3.11-3776AB?style=for-the-badge&logo=python&logoColor=white" alt="Python 3.11">
+  <img src="https://img.shields.io/badge/FastAPI-009688?style=for-the-badge&logo=fastapi&logoColor=white" alt="FastAPI">
+  <img src="https://img.shields.io/badge/Streamlit-FF4B4B?style=for-the-badge&logo=streamlit&logoColor=white" alt="Streamlit">
+  <img src="https://img.shields.io/badge/PostgreSQL-16-4169E1?style=for-the-badge&logo=postgresql&logoColor=white" alt="PostgreSQL 16">
+  <img src="https://img.shields.io/badge/Docker-Compose-2496ED?style=for-the-badge&logo=docker&logoColor=white" alt="Docker Compose">
+</p>
+
+<p align="center">
+  <img src="https://img.shields.io/badge/LangChain-1C3C3C?style=for-the-badge&logo=langchain&logoColor=white" alt="LangChain">
+  <img src="https://img.shields.io/badge/LangGraph-1C3C3C?style=for-the-badge&logo=langgraph&logoColor=white" alt="LangGraph">
+  <img src="https://img.shields.io/badge/Groq-F55036?style=for-the-badge" alt="Groq">
+  <img src="https://img.shields.io/badge/Qdrant-DC244C?style=for-the-badge&logo=qdrant&logoColor=white" alt="Qdrant">
+  <img src="https://img.shields.io/badge/Ollama-000000?style=for-the-badge&logo=ollama&logoColor=white" alt="Ollama">
+  <img src="https://img.shields.io/badge/Pydantic-E92063?style=for-the-badge&logo=pydantic&logoColor=white" alt="Pydantic">
+  <img src="https://img.shields.io/badge/Langfuse-0A0A0A?style=for-the-badge" alt="Langfuse">
+</p>
+
 **Ask your pharmacy data in plain language.**
 
 AskRx is a text-to-SQL analytics assistant for a 15-branch demo pharmacy network. Ask about sales, products, inventory, prescriptions, insurance or returns. The agent proposes a plain-language plan for your approval, generates a read-only SQL query, validates it with PostgreSQL and returns traceable results with charts.
@@ -98,7 +116,7 @@ Run these commands from the project root.
    docker compose up --build -d
    ```
 
-   The first start takes several minutes: Compose pulls the embedding model, builds the Qdrant source assets and the backend indexes them.
+   The first start takes several minutes: Compose pulls the embedding model and builds the Qdrant source assets, then the backend indexes them.
 
 3. Seed the pharmacy database.
 
@@ -151,7 +169,7 @@ Settings are read from `.env`.
 | `REFERENCE_DATE` | `2026-12-23` | Date used for seeding and relative periods |
 | `LANGFUSE_PUBLIC_KEY` | *(empty)* | Enables tracing when set with the secret key |
 | `LANGFUSE_SECRET_KEY` | *(empty)* | Langfuse secret key |
-| `LANGFUSE_HOST` | `https://cloud.langfuse.com` | Langfuse Cloud or self-hosted URL |
+| `LANGFUSE_HOST` | `https://cloud.langfuse.com` | Langfuse Cloud or self-hosted URL (`LANGFUSE_BASE_URL` is accepted as an alias) |
 | `TRACE_SAMPLE_ROWS` | `3` | Maximum sample rows per execution span |
 
 Docker Compose sets the Ollama, Qdrant and database URLs (`OLLAMA_BASE_URL=http://ollama:11434`). Never give the model or the query path PostgreSQL admin credentials.
