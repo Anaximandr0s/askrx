@@ -139,8 +139,9 @@ def public_config():
         "chart_row_limit": settings.chart_row_limit,
         "max_retries": settings.max_retries,
         "reference_date": settings.reference_date,
+        "langfuse_host": settings.langfuse_host,          
+        "langfuse_project_id": settings.langfuse_project_id, 
     }
-
 
 @app.get("/models")
 def list_models():
@@ -207,7 +208,7 @@ def _chat_exists(chat_id: str) -> bool:
         return cursor.fetchone() is not None
 
 
-def _complete(graph_state: dict, chat_id: str, turn_id: str):
+def _complete(graph_state: dict, chat_id: str, turn_id: str, trace_id: str): # <-- Added trace_id
     results = [result for result in graph_state.get("results", []) if result.get("turn_id") == turn_id]
     status = "cancelled" if graph_state.get("approval_status") == "cancelled" else "complete"
     payload = {
@@ -217,10 +218,10 @@ def _complete(graph_state: dict, chat_id: str, turn_id: str):
         "approval_status": graph_state.get("approval_status", "approved"),
         "feedback_history": graph_state.get("feedback_history", []),
         "results": results,
+        "trace_id": trace_id, # <-- ADD THIS
     }
     _save_message(chat_id, "assistant", payload["answer"], payload)
     return payload
-
 
 def _save_pending_plan(chat_id: str, graph_state: dict) -> dict:
     payload = plan_approval_payload(graph_state)
@@ -281,9 +282,11 @@ def send_message(chat_id: str, request: ChatMessageRequest):
             values = state.values or {}
             if _has_pending(state):
                 payload = _save_pending_plan(chat_id, values)
+                payload["trace_id"] = trace_id # <-- ADD THIS
                 _update_root(root, {"status": "awaiting_approval", "plan": payload.get("plan")})
                 return payload
-            payload = _complete(values, chat_id, turn_id)
+            
+            payload = _complete(values, chat_id, turn_id, trace_id) # <-- Updated to pass trace_id
             _update_root(root, {"status": payload.get("status"), "approval_status": payload.get("approval_status"), "answer": payload.get("answer", "")[:4000], "results": [{"task_id": item.get("task_id"), "status": item.get("status"), "row_count": len(item.get("rows", [])), "chart": item.get("chart")} for item in payload.get("results", [])]})
             return payload
     except HTTPException:
@@ -322,9 +325,11 @@ def plan_action(chat_id: str, request: PlanAction):
             updated = state.values or {}
             if _has_pending(state):
                 payload = _save_pending_plan(chat_id, updated)
+                payload["trace_id"] = trace_id # <-- ADD THIS
                 _update_root(root, {"status": "awaiting_approval", "decision": request.action, "feedback": request.feedback, "plan": payload.get("plan")})
                 return payload
-            payload = _complete(updated, chat_id, turn_id)
+            
+            payload = _complete(updated, chat_id, turn_id, trace_id) # <-- Updated to pass trace_id
             _update_root(root, {"status": payload.get("status"), "decision": request.action, "feedback": request.feedback or "", "approval_status": payload.get("approval_status"), "answer": payload.get("answer", "")[:4000], "results": [{"task_id": item.get("task_id"), "status": item.get("status"), "row_count": len(item.get("rows", [])), "chart": item.get("chart")} for item in payload.get("results", [])]})
             return payload
     except HTTPException:

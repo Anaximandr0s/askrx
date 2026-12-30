@@ -27,6 +27,7 @@ class Settings:
     trace_sample_rows: int = max(1, int(os.getenv("TRACE_SAMPLE_ROWS", "3")))
     reference_date: str = os.getenv("REFERENCE_DATE", "2026-12-23")
     assets_dir: str = os.getenv("ASSETS_DIR", "assets")
+    langfuse_project_id: str = os.getenv("LANGFUSE_PROJECT_ID", "")
     langfuse_public_key: str = os.getenv("LANGFUSE_PUBLIC_KEY", "")
     langfuse_secret_key: str = os.getenv("LANGFUSE_SECRET_KEY", "")
     langfuse_host: str = os.getenv("LANGFUSE_HOST") or os.getenv("LANGFUSE_BASE_URL") or "https://cloud.langfuse.com"

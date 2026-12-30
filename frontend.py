@@ -279,7 +279,17 @@ def render_result(result, message_id="0"):
                 st.caption(f"Corrections: {task['corrections']}")
             if task.get("error"):
                 st.error(task["error"])
-
+    trace_id = result.get("trace_id")
+    if trace_id:
+        settings = st.session_state.get("query_settings", {})
+        host = settings.get("langfuse_host", "https://cloud.langfuse.com").rstrip("/")
+        project_id = settings.get("langfuse_project_id")
+        
+        if project_id:
+            trace_url = f"{host}/project/{project_id}/traces/{trace_id}"
+            st.markdown(f"🔍 [View execution trace in Langfuse]({trace_url})")
+        else:
+            st.caption(f"Langfuse Trace ID: `{trace_id}`")
 
 def handle_plan_action(message_id, action, feedback):
     chat_id = st.session_state.chat_id
