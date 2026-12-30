@@ -255,8 +255,44 @@ def render_result(result, message_id="0"):
     chart_limit = int(st.session_state.get("query_settings", {}).get("chart_row_limit", 200))
     for index, task in enumerate(tasks):
         task_id = task.get("task_id", f"task_{index + 1}")
-        if task.get("status") != "completed":
-            st.warning(f"{task_id}: {task.get('error') or 'This part could not be completed.'}")
+                # ==========================================
+        # PRIVACY & COMPLIANCE SHIELD VISUALIZER
+        # ==========================================
+        error_msg = task.get("error") or ""
+        if task.get("status") != "completed" and error_msg:
+            error_lower = error_msg.lower()
+            
+            # Check for specific security guard triggers based on your db/schema.sql
+            is_security_block = any(
+                keyword in error_lower for keyword in [
+                    "password_hash", 
+                    "personal contact or identity", 
+                    "wildcard projections", 
+                    "data-modifying statements", 
+                    "session-control functions"
+                ]
+            )
+            
+            if is_security_block:
+                st.markdown(f"""
+                <div style="background-color: rgba(53, 109, 76, 0.08); border: 1px solid #356d4c; border-left: 4px solid #356d4c; border-radius: 6px; padding: 1rem; margin: 1rem 0;">
+                    <div style="display: flex; align-items: center; gap: 0.5rem; margin-bottom: 0.5rem;">
+                        <span style="font-size: 1.4rem;">🛡️</span>
+                        <strong style="color: #356d4c; font-size: 1.05rem; font-weight: 600;">Compliance Guard Activated</strong>
+                    </div>
+                    <p style="color: #20342a; margin: 0 0 0.5rem 0; font-size: 0.95rem; line-height: 1.5;">
+                        The system successfully intercepted and blocked a query attempting to access restricted data (e.g., <code>password_hash</code>, patient PII like <code>email</code>/<code>phone</code>, or wildcard <code>SELECT *</code>). 
+                        <br><em>This demonstrates built-in, safety-by-design compliance.</em>
+                    </p>
+                    <details style="margin-top: 0.75rem; color: #356d4c;">
+                        <summary style="cursor: pointer; font-weight: 500; font-size: 0.9rem;">View blocked query details</summary>
+                        <pre style="background: rgba(53, 109, 76, 0.05); padding: 0.75rem; border-radius: 4px; font-size: 0.8rem; margin-top: 0.5rem; overflow-x: auto; border: 1px solid rgba(53, 109, 76, 0.2);">{error_msg}</pre>
+                    </details>
+                </div>
+                """, unsafe_allow_html=True)
+            else:
+                st.warning(f"⚠️ **{task_id}**: {error_msg}")
+                
         elif not task.get("rows"):
             st.caption(f"{task_id}: The query completed with no matching rows.")
         else:
