@@ -270,6 +270,32 @@ def render_result(result, message_id="0"):
                 st.caption(task_id)
             selected = st.selectbox("View", options, index=default_index, format_func=lambda value: VIEW_LABELS[value], key=key, label_visibility="collapsed")
             render_visualization(task, selected, chart, chart_limit)
+            # ==========================================
+            # PRODUCTION-GRADE CSV EXPORT
+            # ==========================================
+            task_rows = task.get("rows", [])
+            task_columns = task.get("columns", [])
+            
+            if task_rows and task_columns:
+                # 1. Create a safe, descriptive filename
+                safe_task_id = task.get("task_id", f"task_{index + 1}").replace(" ", "_").lower()
+                filename = f"pharmacy_analysis_{safe_task_id}.csv"
+                
+                # 2. Efficient in-memory DataFrame creation (no disk I/O)
+                df = pd.DataFrame(task_rows, columns=task_columns)
+                csv_bytes = df.to_csv(index=False).encode("utf-8")
+                
+                # 3. Render the download button with a unique key to prevent Streamlit rerender bugs
+                st.download_button(
+                    label=f"📥 Download {task.get('task_id', 'Data')} as CSV",
+                    data=csv_bytes,
+                    file_name=filename,
+                    mime="text/csv",
+                    key=f"dl_csv_{message_id}_{safe_task_id}_{index}",
+                    use_container_width=True,
+                    type="secondary"
+                )
+            # ==========================================
         with st.expander(f"Query details · {task_id}"):
             st.write(f"**Status:** {task.get('status', 'unknown')}")
             if task.get("execution_ms") is not None:
