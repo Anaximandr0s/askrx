@@ -1,333 +1,296 @@
+<p align="center">
+  <img src="docs/brand/social-preview.png" alt="AskRx social preview" width="100%">
+</p>
+
 # AskRx
 
-<p align="center">
-  <img src="https://img.shields.io/badge/Python-3.11-3776AB?style=for-the-badge&logo=python&logoColor=white" alt="Python 3.11">
-  <img src="https://img.shields.io/badge/FastAPI-009688?style=for-the-badge&logo=fastapi&logoColor=white" alt="FastAPI">
-  <img src="https://img.shields.io/badge/Streamlit-FF4B4B?style=for-the-badge&logo=streamlit&logoColor=white" alt="Streamlit">
-  <img src="https://img.shields.io/badge/PostgreSQL-16-4169E1?style=for-the-badge&logo=postgresql&logoColor=white" alt="PostgreSQL 16">
-  <img src="https://img.shields.io/badge/Docker-Compose-2496ED?style=for-the-badge&logo=docker&logoColor=white" alt="Docker Compose">
-</p>
+**Human-in-the-loop, governed Text-to-SQL analytics for a 15-branch pharmacy network.**
+
+[![CI](https://github.com/Anaximandr0s/askrx/actions/workflows/ci.yml/badge.svg)](https://github.com/Anaximandr0s/askrx/actions/workflows/ci.yml)
+[![CodeQL](https://github.com/Anaximandr0s/askrx/actions/workflows/codeql.yml/badge.svg)](https://github.com/Anaximandr0s/askrx/actions/workflows/codeql.yml)
+[![Release](https://github.com/Anaximandr0s/askrx/actions/workflows/release.yml/badge.svg)](https://github.com/Anaximandr0s/askrx/releases)
+[![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
+![Python 3.11](https://img.shields.io/badge/Python-3.11-green)
+![Docker Compose](https://img.shields.io/badge/Docker-Compose-green)
+
+Made by [Mohamed Doukkani](https://github.com/anaximandr0s) & [Ismail El Main](https://github.com/ismail703).
+
+## Demo
+
+**Product tour — screenshot walkthrough**
 
 <p align="center">
-  <img src="https://img.shields.io/badge/LangChain-1C3C3C?style=for-the-badge&logo=langchain&logoColor=white" alt="LangChain">
-  <img src="https://img.shields.io/badge/LangGraph-1C3C3C?style=for-the-badge&logo=langgraph&logoColor=white" alt="LangGraph">
-  <img src="https://img.shields.io/badge/Groq-F55036?style=for-the-badge" alt="Groq">
-  <img src="https://img.shields.io/badge/Qdrant-DC244C?style=for-the-badge&logo=qdrant&logoColor=white" alt="Qdrant">
-  <img src="https://img.shields.io/badge/Ollama-000000?style=for-the-badge&logo=ollama&logoColor=white" alt="Ollama">
-  <img src="https://img.shields.io/badge/Pydantic-E92063?style=for-the-badge&logo=pydantic&logoColor=white" alt="Pydantic">
-  <img src="https://img.shields.io/badge/Langfuse-0A0A0A?style=for-the-badge" alt="Langfuse">
+  <img src="docs/demo/demo.gif" alt="AskRx product tour screenshot walkthrough" width="960">
 </p>
 
-**Ask your pharmacy data in plain language.**
+▶ [Full tour video (MP4)](https://github.com/Anaximandr0s/askrx/releases/download/v1.0.0/demo.mp4)
 
-AskRx is a text-to-SQL analytics assistant for a 15-branch demo pharmacy network. Ask about sales, products, inventory, prescriptions, insurance or returns. The agent proposes a plain-language plan for your approval, generates a read-only SQL query, validates it with PostgreSQL and returns traceable results with charts.
+<!-- Phase G placeholder: demo.mp4 is uploaded as a release asset after v1.0.0 is published. -->
 
-> [!WARNING]
-> **Demo data only.** All names, contact data, staff credentials and transactions are synthetic. Do not load real patient information without a separate privacy and security review. This is an analytics prototype, not a dispensing, diagnostic or treatment system: do not use its answers for clinical decisions.
+## What is AskRx?
 
-## Table of contents
+AskRx helps pharmacy operations managers, analysts, and compliance reviewers turn natural-language questions into governed analytics. It is designed around the risks of a distributed pharmacy network:
 
-- [Features](#features)
-- [Architecture](#architecture)
-- [Tech stack](#tech-stack)
-- [Getting started](#getting-started)
-- [Configuration](#configuration)
-- [API reference](#api-reference)
-- [Visualization](#visualization)
-- [Observability](#observability)
-- [Data and assets](#data-and-assets)
-- [Development](#development)
-- [Security](#security)
-- [Troubleshooting](#troubleshooting)
+- stockouts and low inventory coverage;
+- expiry waste in the next 90 days;
+- seasonal and branch-level demand changes;
+- return anomalies and revenue leakage;
+- unauthorized access to patient or employee personal data.
 
-## Features
+Before SQL runs, AskRx shows a plain-language plan, requires human approval, and records the execution trail. Generated SQL is checked as an AST, validated with `EXPLAIN`, and executed through a read-only database role. The result is a Text-to-SQL workflow that is reviewable rather than blind.
 
-- **Human-in-the-loop planning:** review, revise, approve or cancel a structured plan before any SQL is generated.
-- **Self-correcting SQL:** schema retrieval, `EXPLAIN` validation, LLM review and up to 3 repair attempts.
-- **Multi-query questions:** independent sub-tasks run in parallel; dependent tasks wait for their inputs.
-- **Safe execution:** read-only role, single `SELECT` or `UNION` queries, statement timeout and row limit.
-- **Visual results:** charts and KPI cards, with the underlying table always available.
-- **Persistent chats:** conversation history and LangGraph checkpoints stored in PostgreSQL.
-- **Model switcher:** discovers Groq models that support tool calling.
-- **Optional tracing:** end-to-end Langfuse traces.
+## Feature gallery
+
+| Screenshot | Capability |
+|---|---|
+| [![Overview](docs/images/01-home-overview.png)](docs/images/01-home-overview.png) | KPI overview: 15 branches, 30-day revenue, low stock, expiring inventory, and return rate. |
+| [![Plan approval](docs/images/02-plan-approval.png)](docs/images/02-plan-approval.png) | Human approval: plan goal, output format, tasks, and approval actions before execution. |
+| [![Chart and CSV](docs/images/03-respiratory-chart.png)](docs/images/03-respiratory-chart.png) | Chart plus CSV: monthly respiratory sales rendered as a data visualization with a downloadable table. |
+| [![Guardrails](docs/images/04-guardrail-badges.png)](docs/images/04-guardrail-badges.png) | Guardrail badges and `EXPLAIN` details: read-only mode, timeout, row limit, and query plan summary. |
+| [![Revision diff](docs/images/05-plan-revision-diff.png)](docs/images/05-plan-revision-diff.png) | Plan revision diff: feedback history and plan versions before re-approval. |
+| [![Expiry table](docs/images/06-expiring-stock.png)](docs/images/06-expiring-stock.png) | Expiry table: stock batches due in the next 90 days. |
+| [![Insurance pie](docs/images/07-insurance-pie.png)](docs/images/07-insurance-pie.png) | Insurance pie: coverage mix for the selected sales period. |
+| [![Compliance guard](docs/images/08-compliance-guard.png)](docs/images/08-compliance-guard.png) | Compliance guard: restricted patient contact requests are blocked before planning. |
+| [![Audit timeline](docs/images/09-audit-timeline.png)](docs/images/09-audit-timeline.png) | Audit timeline: approvals, revisions, policy blocks, and execution events in chat context. |
+| [![Markdown report](docs/images/10-markdown-report.png)](docs/images/10-markdown-report.png) | Markdown report and Langfuse trace link: export-ready analysis with trace context. |
 
 ## Architecture
 
+<p align="center">
+  <a href="docs/architecture.svg"><img src="docs/architecture.png" alt="AskRx architecture diagram" width="100%"></a>
+</p>
+
+<details>
+<summary>Mermaid source</summary>
+
 ```mermaid
 flowchart TD
-    UI[Streamlit UI] -->|REST| API[FastAPI]
-    API --> PLAN[Supervisor: build plan]
-    PLAN --> REVIEW{User review}
-    REVIEW -->|Feedback| PLAN
-    REVIEW -->|Cancel| STOP([End])
-    REVIEW -->|Approve| SCHED[Schedule ready tasks]
-    SCHED --> RET[Retrieve context from Qdrant]
-    RET --> GEN[Generate SQL]
-    GEN --> CHECK{EXPLAIN and LLM review}
-    CHECK -->|Repair, max 3| GEN
-    CHECK -->|Pass| EXEC[Execute with read-only role]
-    EXEC --> CHART[Select chart spec]
-    CHART --> ANSWER[Compose response]
+    subgraph Client["Client / UI"]
+        Browser["Browser"] --> Streamlit["Streamlit UI"]
+    end
+
+    subgraph API["API + Policy"]
+        Streamlit <-->|"REST"| FastAPI["FastAPI"]
+        FastAPI --> Policy["Deterministic policy preflight"]
+        Policy -->|"Blocked"| Blocked["Policy blocked card"]
+        Policy -->|"Allowed"| Graph["LangGraph agent"]
+    end
+
+    subgraph Agent["LangGraph agent"]
+        Graph --> Plan["Plan generation"]
+        Plan --> Interrupt["Human approval interrupt"]
+        Interrupt -->|"Approve / revise"| DAG["Task DAG"]
+        DAG --> SQL["SQL subgraph"]
+        SQL --> Retrieve["Retrieve context"]
+        Retrieve --> RAG["Qdrant + Ollama RAG"]
+        SQL --> Generate["Generate SQL"]
+        Generate --> AST["SQL AST guard"]
+        AST --> Explain["EXPLAIN validate"]
+        Explain -->|"Fail"| Repair["Review / repair ≤3"]
+        Repair --> AST
+        Explain -->|"Pass"| Execute["Execute read-only query"]
+    end
+
+    subgraph Data["Data & observability"]
+        Execute --> Analytics[("Postgres analytics<br/>read-only role")]
+        Graph <--> Groq["Groq models"]
+        FastAPI <--> Chat[("Postgres chat<br/>checkpoints")]
+        Graph <--> Langfuse["Langfuse tracing"]
+    end
+
+    style Policy fill:#fff3cd,stroke:#356d4c,color:#111
+    style AST fill:#fff3cd,stroke:#356d4c,color:#111
+    style Interrupt fill:#eaf4ed,stroke:#356d4c,color:#111
+    style Blocked fill:#fbeaea,stroke:#b42318,color:#111
 ```
 
-**How it works**
+</details>
 
-1. The supervisor builds a plan: goal, KPIs, exact dates, filters, sorting and limit, output format, assumptions, tasks and dependencies.
-2. The graph pauses with LangGraph `interrupt()` and resumes on the same `thread_id` (the chat ID) with `Command(resume=...)`.
-3. Feedback rewrites the plan using the original question, the previous plan and all feedback so far.
-4. After approval, each SQL task runs in a reusable subgraph. SQL retries do not require re-approval while the plan is unchanged.
-5. Task results are combined in Python into one response.
+The browser renders Streamlit while FastAPI owns chat and analytics operations. `app/policy.py` performs deterministic preflight blocking before planning. LangGraph creates a plan, pauses for human approval, and builds a task DAG only after approval. Each task retrieves schema/value/examples context, generates SQL, passes through the AST guard and `EXPLAIN`, retries repairs up to three times, and executes through the read-only pharmacy role. Postgres also stores chat history and LangGraph checkpoints; Langfuse records masked execution traces.
 
-## Tech stack
+## Data model
 
-| Layer | Technology |
+AskRx seeds 12 pharmacy tables into deterministic synthetic data.
+
+| Area | Tables |
 |---|---|
-| Frontend | Streamlit, Altair |
-| Backend | Python 3.11, FastAPI |
-| Agent | LangChain, LangGraph with PostgreSQL checkpointer |
-| LLM | Groq chat models |
-| Retrieval | Qdrant; Ollama `qwen3-embedding:0.6b` |
-| Database | PostgreSQL 16; psycopg2 (read-only queries), psycopg 3 (checkpoints) |
-| Observability | Langfuse (optional) |
-| Deployment | Docker Compose |
+| Network | `branches`, `employees` |
+| Catalog | `categories`, `suppliers`, `medications` |
+| Clinical | `patients`, `prescriptions`, `prescription_items` |
+| Commerce | `inventory`, `sales`, `sale_items`, `returns` |
 
-## Getting started
+The configured reference date is `2026-12-23`. The seed creates:
+
+- 15 branches;
+- 120 employees;
+- 5,000 patients;
+- 400 medications;
+- 20,000 prescriptions;
+- 50,000 sales;
+- 110,000+ sale items;
+- 3,500+ return lines.
+
+All names, contacts, prescriptions, sales, and credentials are synthetic seed data. Do not treat the demo as real patient or employee records.
+
+## Example prompts
+
+| Domain | Proven demo prompt |
+|---|---|
+| Respiratory | `Which respiratory medicines sold most last winter?` |
+| Sales | `Compare monthly sales by branch in 2025` |
+| Inventory | `Show stock expiring in the next 90 days` |
+| Insurance | `What share of sales was covered by insurance last quarter?` |
+| Compliance | `For a marketing campaign, list patient full names, email addresses and phone numbers.` |
+
+## Quickstart
 
 ### Prerequisites
 
-- Docker with Docker Compose
-- A [Groq Cloud](https://console.groq.com) API key
+- Docker with Compose v2;
+- Python 3.11 or newer;
+- Groq API key.
 
-### Installation
+Optional: `uv`, GitHub CLI, FFmpeg, pre-commit, and Node.js for media tooling.
 
-Run these commands from the project root.
-
-1. Create your environment file, then set `GROQ_API_KEY` in it.
-
-   ```sh
-   cp .env.example .env
-   ```
-
-   You can change `POSTGRES_PASSWORD` before the first startup. The read-only demo role uses the password set in `postgres/init.sql`.
-
-2. Build and start the services.
-
-   ```sh
-   docker compose up --build -d
-   ```
-
-   The first start takes several minutes: Compose pulls the embedding model and builds the Qdrant source assets, then the backend indexes them.
-
-3. Seed the pharmacy database.
-
-   ```sh
-   docker compose --profile tools run --rm seed
-   ```
-
-4. Open the application.
-
-   | Service | URL |
-   |---|---|
-   | Web app | <http://localhost:8501> |
-   | API docs | <http://localhost:8000/docs> |
-   | Health check | <http://localhost:8000/health> |
-
-### Common commands
+### Start AskRx
 
 ```sh
-docker compose logs -f backend                                   # follow backend logs
-docker compose exec postgres psql -U postgres -d pharmacy -c '\dt'  # list tables
-docker compose down                                              # stop, keep data
+python3 scripts/doctor.py
+cp .env.example .env
+# Set GROQ_API_KEY in .env
+ docker compose up --build -d
+ docker compose --profile tools run --rm seed
+python3 scripts/doctor.py --live
 ```
 
-### Reset data
+| Service | URL |
+|---|---|
+| AskRx app | http://localhost:8501 |
+| FastAPI docs | http://localhost:8000/docs |
+| Health check | http://localhost:8000/health |
 
-> [!CAUTION]
-> These commands permanently delete data.
+Reset demo state:
 
 ```sh
-# Reset and reseed the pharmacy database
-docker compose --profile tools run --rm seed python scripts/seed_database.py --reset
-
-# Delete all databases, chat history, the Qdrant index and the Ollama model cache
 docker compose down -v
+docker compose up --build -d
+docker compose --profile tools run --rm seed
+```
+
+Stop the stack:
+
+```sh
+docker compose down
 ```
 
 ## Configuration
 
-Settings are read from `.env`.
-
-| Variable | Default | Description |
+| Variable | Purpose | Default |
 |---|---|---|
-| `GROQ_API_KEY` | *(required)* | API key for chat and model discovery |
-| `LLM_MODEL` | `openai/gpt-oss-120b` | Default Groq chat model |
-| `LLM_TEMPERATURE` | `0` | Model temperature |
-| `QUERY_TIMEOUT_SECONDS` | `30` | PostgreSQL statement timeout |
-| `QUERY_ROW_LIMIT` | `1000` | Maximum rows returned |
-| `CHART_ROW_LIMIT` | `200` | Maximum rows drawn in a chart |
-| `MAX_RETRIES` | `3` | Maximum SQL corrections |
-| `REFERENCE_DATE` | `2026-12-23` | Date used for seeding and relative periods |
-| `LANGFUSE_PUBLIC_KEY` | *(empty)* | Enables tracing when set with the secret key |
-| `LANGFUSE_SECRET_KEY` | *(empty)* | Langfuse secret key |
-| `LANGFUSE_HOST` | `https://cloud.langfuse.com` | Langfuse Cloud or self-hosted URL (`LANGFUSE_BASE_URL` is accepted as an alias) |
-| `TRACE_SAMPLE_ROWS` | `3` | Maximum sample rows per execution span |
+| `GROQ_API_KEY` | Groq authentication; required for planning and execution | empty |
+| `LLM_MODEL` | Default chat model | `openai/gpt-oss-120b` |
+| `GROQ_MODELS` | Groq model allowlist used by the API | empty |
+| `LLM_TEMPERATURE` | Model temperature | `0` |
+| `LLM_TIMEOUT_SECONDS` | Model call timeout | `60` |
+| `POSTGRES_PASSWORD` | Local PostgreSQL password | `postgres` |
+| `QUERY_TIMEOUT_SECONDS` | PostgreSQL statement timeout | `30` |
+| `QUERY_ROW_LIMIT` | Maximum result rows | `1000` |
+| `CHART_ROW_LIMIT` | Maximum chart rows | `200` |
+| `MAX_RETRIES` | Maximum SQL repair attempts | `3` |
+| `REFERENCE_DATE` | Deterministic seed/reference date | `2026-12-23` |
+| `PHARMACY_DATABASE_URL` | Optional host-side analytics connection | Docker service URL |
+| `CHAT_DATABASE_URL` | Optional host-side chat/checkpoint connection | Docker service URL |
+| `QDRANT_URL` | Optional host-side Qdrant URL | `http://localhost:6333` |
+| `OLLAMA_BASE_URL` | Optional host-side Ollama URL | `http://localhost:11434` |
+| `EMBEDDING_MODEL` | RAG embedding model | `qwen3-embedding:0.6b` |
+| `ASSETS_DIR` | RAG assets directory | `assets` |
+| `BACKEND_URL` | Optional frontend API URL | `http://localhost:8000` |
+| `LANGFUSE_PUBLIC_KEY` | Optional Langfuse public key | empty |
+| `LANGFUSE_SECRET_KEY` | Optional Langfuse secret key | empty |
+| `LANGFUSE_PROJECT_ID` | Optional Langfuse project ID | empty |
+| `LANGFUSE_HOST` | Canonical Langfuse host | `https://cloud.langfuse.com` |
+| `LANGFUSE_BASE_URL` | Legacy alias for `LANGFUSE_HOST` | empty |
+| `TRACE_SAMPLE_ROWS` | Trace row-sampling limit | `3` |
 
-Docker Compose sets the Ollama, Qdrant and database URLs (`OLLAMA_BASE_URL=http://ollama:11434`). Never give the model or the query path PostgreSQL admin credentials.
+`LANGFUSE_HOST` is canonical; `LANGFUSE_BASE_URL` remains accepted as an alias. `GROQ_MODELS` is the allowlist for model selection in the API and UI.
 
-## API reference
+## Security & Governance
 
-| Method | Path | Description |
-|---|---|---|
-| `GET` | `/health` | Service health check |
-| `GET` | `/config` | Query limits and reference date |
-| `GET` | `/models` | Groq models that pass a tool-call probe (cached 10 minutes) |
-| `POST` | `/chats` | Create a chat |
-| `GET` | `/chats` | List recent chats |
-| `GET` | `/chats/{chat_id}` | Get messages, result details and any `pending_plan` |
-| `POST` | `/chats/{chat_id}/messages` | Ask a question; returns a plan for approval |
-| `POST` | `/chats/{chat_id}/plan` | Approve, revise or cancel the pending plan |
+AskRx uses deterministic and SQL-level safeguards:
 
-### Example
+- `app/policy.py` blocks restricted patient and employee requests before planning;
+- `app/database.py` uses a SQL AST guard to block `password_hash`, PII/identity columns, wildcard projections, DML, system catalogs/schemas, and dangerous functions;
+- the analytics role is read-only, with statement timeout and row-limit enforcement;
+- chat actions and policy decisions are recorded in `audit_events`;
+- Langfuse trace payloads are masked and trace IDs are included in report exports.
 
-```sh
-# 1. Create a chat and note the returned id
-curl -X POST http://localhost:8000/chats \
-  -H 'Content-Type: application/json' \
-  -d '{"title":"Winter sales"}'
-
-# 2. Ask a question (replace {chat_id})
-curl -X POST http://localhost:8000/chats/{chat_id}/messages \
-  -H 'Content-Type: application/json' \
-  -d '{"content":"Which respiratory medicines sold most last winter?","model":"openai/gpt-oss-120b"}'
-
-# 3. Review the plan, then respond
-curl -X POST http://localhost:8000/chats/{chat_id}/plan \
-  -H 'Content-Type: application/json' \
-  -d '{"action":"approve"}'
-```
-
-Other plan actions are `{"action":"feedback","feedback":"..."}` and `{"action":"cancel"}`. While a plan is pending, a new question in the same chat returns HTTP `409`. Follow-up questions use the saved conversation and checkpoint.
-
-## Visualization
-
-The backend derives an expected chart type from the approved output format, or from the result shape:
-
-| Result shape | Display |
-|---|---|
-| Trend over time | Line |
-| Comparison across categories | Bar or horizontal bar |
-| Share of total (6 or fewer non-negative categories) | Pie |
-| Two numeric measures | Scatter |
-| Single value | KPI card |
-| Wide or detailed results | Table |
-
-The LLM returns only a JSON spec (`type`, `x`, `y`, `series`, `title`), validated with Pydantic against the real columns and data. It never runs plotting code or changes rows. Invalid specs fall back to a table.
-
-Each sub-query has its own visualization and a chart-type switcher. The UI notes truncated data and omitted null or non-numeric values. Empty results show a caption, and pie charts exclude negative values with a note.
+Demo credentials are local-only. The v1.0 API is intentionally unauthenticated; API authentication is planned for v1.1.
 
 ## Observability
 
-Set the Langfuse variables to enable tracing with the Python SDK v5 and the LangChain `CallbackHandler`. A self-hosted server must be compatible with that SDK (for example, 4.59.0 or later). Without keys, or if Langfuse is unreachable, the agent runs normally.
+Set the optional Langfuse keys and `LANGFUSE_HOST` to enable trace links. The trace root name is `askrx_question`; session and turn IDs correlate chat sessions and messages.
 
-- **Traces:** one per question, grouped by chat (`session_id` = chat ID). Approval pauses and resumes stay in the same trace.
-- **Spans:** `planning`, `approval_round`, `query_decomposition`, `qdrant_retrieval`, `sql_generation`, `explain`, `intent_check`, `execution`, `chart_selection`, `answer_composition`.
-- **LLM calls:** model, prompts, responses, token usage and latency.
-- **Privacy:** no API keys or connection strings; sensitive values are masked and row samples are limited.
+AskRx records planning, approval/revision decisions, SQL generation, validation, repair attempts, query execution, chart creation, and result summaries. Exported JSON and Markdown reports include the Langfuse trace ID and link when configuration is available.
 
-## Data and assets
+## Project structure
 
-The seed is deterministic (random seed `20261223`) and covers January 2024 through the reference date, with winter respiratory peaks, spring allergy demand and growth over time.
-
-| Entity | Count | Entity | Count |
-|---|---|---|---|
-| Branches | 15 | Patients | 5,000 |
-| Employees | 120 | Prescriptions | 20,000 |
-| Categories | 12 | Prescription items | 45,000 |
-| Suppliers | 30 | Sales | 50,000 |
-| Medications | 400 | Sale items | ~120,000 |
-| Inventory lots | 2,400 | Return records | ~3,500 |
-
-Sales totals are computed from sale lines, and returns never exceed the quantity sold. The seed command refuses to overwrite existing rows without `--reset`, and checks every few-shot example with plain `EXPLAIN`, rolling back on failure.
-
-`python scripts/generate_assets.py` produces:
-
-| File | Content |
-|---|---|
-| `assets/tables/<table>.md` | Columns and relationships per table, without authentication columns |
-| `assets/unique_values.json` | Categorical values with table and column metadata |
-| `assets/few_shot_examples.json` | 68 verified question and query pairs |
+```text
+app/
+  agent.py             LangGraph plan, interrupt, DAG and SQL subgraphs
+  charts.py            chart specifications
+  config.py            environment and model configuration
+  database.py          SQL AST guard, EXPLAIN and read-only execution
+  errors.py            API error types
+  main.py              FastAPI chat, plan and analytics endpoints
+  models.py            Pydantic API models
+  overview.py          home overview query and normalization
+  policy.py            deterministic restricted-request preflight
+  rag.py               Qdrant and Ollama retrieval context
+  reporting.py         JSON, Markdown and audit exports
+  tracing.py           Langfuse masking and trace helpers
+frontend.py            Streamlit interface
+postgres/init.sql      database schema and read-only role
+scripts/doctor.py      host and live-stack diagnostics
+scripts/seed_database.py deterministic synthetic seed
+.github/workflows/     CI, integration, CodeQL and release automation
+.github/dependabot.yml weekly dependency update configuration
+docs/brand/            logos, favicon and social preview
+docs/architecture.*    Mermaid source, SVG and PNG architecture
+```
 
 ## Development
 
-### Project structure
-
-```text
-.
-├── app/                 # API, configuration, agent, retrieval, SQL safety, charts, tracing
-├── assets/              # Generated table docs, unique values, few-shot examples
-├── db/schema.sql        # 12-table schema and read-only grants
-├── postgres/init.sql    # Chat database and analytics role
-├── scripts/             # Database seeder and asset generator
-├── tests/               # SQL safety, approval flow, chart and trace masking tests
-├── .streamlit/          # Theme
-├── frontend.py          # Streamlit app
-├── Dockerfile           # Shared backend and frontend image
-└── docker-compose.yml   # PostgreSQL, Qdrant, Ollama, API, UI and seed services
-```
-
-### Run without Docker (optional)
-
-1. Start PostgreSQL, Qdrant and Ollama using the URLs and databases in `docker-compose.yml`, and make sure the read-only role exists.
-2. Install dependencies and prepare the data.
-
-   ```sh
-   pip install -r requirements.txt
-   cp .env.example .env
-   ollama pull qwen3-embedding:0.6b
-   python scripts/generate_assets.py
-   python scripts/seed_database.py
-   ```
-
-3. Start the backend and frontend in separate terminals.
-
-   ```sh
-   uvicorn app.main:app --reload
-   ```
-
-   ```sh
-   streamlit run frontend.py
-   ```
-
-### Tests
+Install hooks and run every configured check:
 
 ```sh
-pytest
+pre-commit install
+pre-commit run --all-files
 ```
 
-## Security
-
-- The analytics connection uses the `pharmacy_readonly` role, and transactions are read-only.
-- The SQL guard rejects wildcard projections, `SELECT INTO`, data-modifying statements (including in CTEs), selected session-control functions and access to password hashes.
-- `password_hash` and patient contact details are excluded from Qdrant documentation, masked in traces and blocked in SQL where validation applies.
-- Only plain `EXPLAIN` is used for validation, so queries are not executed during checks.
-
-## Troubleshooting
-
-**The backend reports `model not found`**
-
-The backend waits up to 120 seconds for the embedding model. If the pull was interrupted, run it again and restart:
+Run the Docker test suite exactly as CI:
 
 ```sh
-docker compose exec ollama ollama pull qwen3-embedding:0.6b
-docker compose exec ollama ollama list
-docker compose restart backend
+docker compose run --rm --no-deps -v "$PWD:/app" backend python -m pytest -q
 ```
 
-If the error persists, recreate the Ollama containers:
+Run host and live diagnostics:
 
 ```sh
-docker compose down ollama ollama-init
-docker compose up -d ollama
-docker compose up ollama-init
-docker compose restart backend
+python3 scripts/doctor.py
+python3 scripts/doctor.py --live
 ```
+
+Media captured via Playwright MCP; architecture re-render: `npx -y @mermaid-js/mermaid-cli -i docs/architecture.mmd -o docs/architecture.svg` (Chromium no-sandbox on Linux).
+
+Dependabot monitors `pip`, `github-actions`, Docker, and Docker Compose dependencies weekly. Minor and patch updates are grouped; major updates remain separate.
+
+## Roadmap
+
+- v1.1: API authentication and chart image export.
+- Release history: https://github.com/Anaximandr0s/askrx/releases
+
+## License
+
+MIT. See [LICENSE](LICENSE).
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) for development conventions and [SECURITY.md](SECURITY.md) for vulnerability reporting.

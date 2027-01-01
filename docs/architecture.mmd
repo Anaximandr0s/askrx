@@ -1,0 +1,38 @@
+flowchart TD
+    subgraph Client["Client / UI"]
+        Browser["Browser"] --> Streamlit["Streamlit UI"]
+    end
+
+    subgraph API["API + Policy"]
+        Streamlit <-->|"REST"| FastAPI["FastAPI"]
+        FastAPI --> Policy["Deterministic policy preflight"]
+        Policy -->|"Blocked"| Blocked["Policy blocked card"]
+        Policy -->|"Allowed"| Graph["LangGraph agent"]
+    end
+
+    subgraph Agent["LangGraph agent"]
+        Graph --> Plan["Plan generation"]
+        Plan --> Interrupt["Human approval interrupt"]
+        Interrupt -->|"Approve / revise"| DAG["Task DAG"]
+        DAG --> SQL["SQL subgraph"]
+        SQL --> Retrieve["Retrieve context"]
+        Retrieve --> RAG["Qdrant + Ollama RAG"]
+        SQL --> Generate["Generate SQL"]
+        Generate --> AST["SQL AST guard"]
+        AST --> Explain["EXPLAIN validate"]
+        Explain -->|"Fail"| Repair["Review / repair ≤3"]
+        Repair --> AST
+        Explain -->|"Pass"| Execute["Execute read-only query"]
+    end
+
+    subgraph Data["Data & observability"]
+        Execute --> Analytics[("Postgres analytics<br/>read-only role")]
+        Graph <--> Groq["Groq models"]
+        FastAPI <--> Chat[("Postgres chat<br/>checkpoints")]
+        Graph <--> Langfuse["Langfuse tracing"]
+    end
+
+    style Policy fill:#fff3cd,stroke:#356d4c,color:#111
+    style AST fill:#fff3cd,stroke:#356d4c,color:#111
+    style Interrupt fill:#eaf4ed,stroke:#356d4c,color:#111
+    style Blocked fill:#fbeaea,stroke:#b42318,color:#111
