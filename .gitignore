@@ -13,3 +13,7 @@ htmlcov/
 .vscode/
 opencode.json
 mise.toml
+node_modules/
+docs/demo/*.mp4
+docs/demo/frames/
+*.webm
