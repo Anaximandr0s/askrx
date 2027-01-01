@@ -25,7 +25,6 @@ Made by [Mohamed Doukkani](https://github.com/anaximandr0s) & [Ismail El Main](h
 
 ▶ [Full tour video (MP4)](https://github.com/Anaximandr0s/askrx/releases/download/v1.0.0/demo.mp4)
 
-<!-- Phase G placeholder: demo.mp4 is uploaded as a release asset after v1.0.0 is published. -->
 
 ## What is AskRx?
 
