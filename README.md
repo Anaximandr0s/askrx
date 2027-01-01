@@ -13,11 +13,28 @@
 ![Python 3.11](https://img.shields.io/badge/Python-3.11-green)
 ![Docker Compose](https://img.shields.io/badge/Docker-Compose-green)
 
-Made by [Mohamed Doukkani](https://github.com/anaximandr0s) & [Ismail El Main](https://github.com/ismail703).
+Made by [Mohamed Doukkani](https://github.com/anaximandr0s) & [Ismail El Main](https://github.com/ismail703) with ❤️
+
+## Contents
+
+- [Demo](#demo)
+- [What is AskRx?](#what-is-askrx)
+- [Architecture](#architecture)
+- [Feature Gallery](#feature-gallery)
+- [Data Model](#data-model)
+- [Example Prompts](#example-prompts)
+- [Quickstart](#quickstart)
+  - [Prerequisites](#prerequisites)
+  - [Start AskRx](#start-askrx)
+- [Configuration](#configuration)
+- [Security & Governance](#security--governance)
+- [Observability](#observability)
+- [Development](#development)
+- [License](#license)
+
+---
 
 ## Demo
-
-**Product tour — screenshot walkthrough**
 
 <p align="center">
   <img src="docs/demo/demo.gif" alt="AskRx product tour screenshot walkthrough" width="960">
@@ -36,6 +53,15 @@ AskRx helps pharmacy operations managers, analysts, and compliance reviewers tur
 
 Before SQL runs, AskRx shows a plain-language plan, requires human approval, and records the execution trail. Generated SQL is checked as an AST, validated with `EXPLAIN`, and executed through a read-only database role. The result is a Text-to-SQL workflow that is reviewable rather than blind.
 
+## Architecture
+
+<p align="center">
+  <a href="docs/architecture.svg"><img src="docs/architecture.png" alt="AskRx architecture diagram" width="100%"></a>
+</p>
+
+The browser renders Streamlit while FastAPI owns chat and analytics operations. `app/policy.py` performs deterministic preflight blocking before planning. LangGraph creates a plan, pauses for human approval, and builds a task DAG only after approval. Each task retrieves schema/value/examples context, generates SQL, passes through the AST guard and `EXPLAIN`, retries repairs up to three times, and executes through the read-only pharmacy role. Postgres also stores chat history and LangGraph checkpoints; Langfuse records masked execution traces.
+
+
 ## Feature gallery
 
 | Screenshot | Capability |
@@ -50,60 +76,6 @@ Before SQL runs, AskRx shows a plain-language plan, requires human approval, and
 | [![Compliance guard](docs/images/08-compliance-guard.png)](docs/images/08-compliance-guard.png) | Compliance guard: restricted patient contact requests are blocked before planning. |
 | [![Audit timeline](docs/images/09-audit-timeline.png)](docs/images/09-audit-timeline.png) | Audit timeline: approvals, revisions, policy blocks, and execution events in chat context. |
 | [![Markdown report](docs/images/10-markdown-report.png)](docs/images/10-markdown-report.png) | Markdown report and Langfuse trace link: export-ready analysis with trace context. |
-
-## Architecture
-
-<p align="center">
-  <a href="docs/architecture.svg"><img src="docs/architecture.png" alt="AskRx architecture diagram" width="100%"></a>
-</p>
-
-<details>
-<summary>Mermaid source</summary>
-
-```mermaid
-flowchart TD
-    subgraph Client["Client / UI"]
-        Browser["Browser"] --> Streamlit["Streamlit UI"]
-    end
-
-    subgraph API["API + Policy"]
-        Streamlit <-->|"REST"| FastAPI["FastAPI"]
-        FastAPI --> Policy["Deterministic policy preflight"]
-        Policy -->|"Blocked"| Blocked["Policy blocked card"]
-        Policy -->|"Allowed"| Graph["LangGraph agent"]
-    end
-
-    subgraph Agent["LangGraph agent"]
-        Graph --> Plan["Plan generation"]
-        Plan --> Interrupt["Human approval interrupt"]
-        Interrupt -->|"Approve / revise"| DAG["Task DAG"]
-        DAG --> SQL["SQL subgraph"]
-        SQL --> Retrieve["Retrieve context"]
-        Retrieve --> RAG["Qdrant + Ollama RAG"]
-        SQL --> Generate["Generate SQL"]
-        Generate --> AST["SQL AST guard"]
-        AST --> Explain["EXPLAIN validate"]
-        Explain -->|"Fail"| Repair["Review / repair ≤3"]
-        Repair --> AST
-        Explain -->|"Pass"| Execute["Execute read-only query"]
-    end
-
-    subgraph Data["Data & observability"]
-        Execute --> Analytics[("Postgres analytics<br/>read-only role")]
-        Graph <--> Groq["Groq models"]
-        FastAPI <--> Chat[("Postgres chat<br/>checkpoints")]
-        Graph <--> Langfuse["Langfuse tracing"]
-    end
-
-    style Policy fill:#fff3cd,stroke:#356d4c,color:#111
-    style AST fill:#fff3cd,stroke:#356d4c,color:#111
-    style Interrupt fill:#eaf4ed,stroke:#356d4c,color:#111
-    style Blocked fill:#fbeaea,stroke:#b42318,color:#111
-```
-
-</details>
-
-The browser renders Streamlit while FastAPI owns chat and analytics operations. `app/policy.py` performs deterministic preflight blocking before planning. LangGraph creates a plan, pauses for human approval, and builds a task DAG only after approval. Each task retrieves schema/value/examples context, generates SQL, passes through the AST guard and `EXPLAIN`, retries repairs up to three times, and executes through the read-only pharmacy role. Postgres also stores chat history and LangGraph checkpoints; Langfuse records masked execution traces.
 
 ## Data model
 
@@ -229,32 +201,6 @@ Set the optional Langfuse keys and `LANGFUSE_HOST` to enable trace links. The tr
 
 AskRx records planning, approval/revision decisions, SQL generation, validation, repair attempts, query execution, chart creation, and result summaries. Exported JSON and Markdown reports include the Langfuse trace ID and link when configuration is available.
 
-## Project structure
-
-```text
-app/
-  agent.py             LangGraph plan, interrupt, DAG and SQL subgraphs
-  charts.py            chart specifications
-  config.py            environment and model configuration
-  database.py          SQL AST guard, EXPLAIN and read-only execution
-  errors.py            API error types
-  main.py              FastAPI chat, plan and analytics endpoints
-  models.py            Pydantic API models
-  overview.py          home overview query and normalization
-  policy.py            deterministic restricted-request preflight
-  rag.py               Qdrant and Ollama retrieval context
-  reporting.py         JSON, Markdown and audit exports
-  tracing.py           Langfuse masking and trace helpers
-frontend.py            Streamlit interface
-postgres/init.sql      database schema and read-only role
-scripts/doctor.py      host and live-stack diagnostics
-scripts/seed_database.py deterministic synthetic seed
-.github/workflows/     CI, integration, CodeQL and release automation
-.github/dependabot.yml weekly dependency update configuration
-docs/brand/            logos, favicon and social preview
-docs/architecture.*    Mermaid source, SVG and PNG architecture
-```
-
 ## Development
 
 Install hooks and run every configured check:
@@ -277,14 +223,7 @@ python3 scripts/doctor.py
 python3 scripts/doctor.py --live
 ```
 
-Media captured via Playwright MCP; architecture re-render: `npx -y @mermaid-js/mermaid-cli -i docs/architecture.mmd -o docs/architecture.svg` (Chromium no-sandbox on Linux).
-
 Dependabot monitors `pip`, `github-actions`, Docker, and Docker Compose dependencies weekly. Minor and patch updates are grouped; major updates remain separate.
-
-## Roadmap
-
-- v1.1: API authentication and chart image export.
-- Release history: https://github.com/Anaximandr0s/askrx/releases
 
 ## License
 
