@@ -140,44 +140,54 @@ def apply_theme(theme: str, presentation_mode: bool = False):
         f"""
     <style>
     @import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap');
-    :root {{ --ledger-bg:{tokens['bg']}; --ledger-surface:{tokens['surface']}; --ledger-alt:{tokens['surface_alt']}; --ledger-text:{tokens['text']}; --ledger-muted:{tokens['muted']}; --ledger-border:{tokens['border']}; --ledger-accent:{tokens['accent']}; --ledger-accent-text:{tokens['accent_text']}; --ledger-warning:{tokens['warning']}; --ledger-guard-bg:{tokens['guard_bg']}; }}
+    :root {{ --askrx-bg:{tokens["bg"]}; --askrx-surface:{tokens["surface"]}; --askrx-alt:{tokens["surface_alt"]}; --askrx-text:{tokens["text"]}; --askrx-muted:{tokens["muted"]}; --askrx-border:{tokens["border"]}; --askrx-accent:{tokens["accent"]}; --askrx-accent-text:{tokens["accent_text"]}; --askrx-warning:{tokens["warning"]}; --askrx-guard-bg:{tokens["guard_bg"]}; }}
     html, body, [class*="css"] {{ font-family:'DM Sans', sans-serif; }}
-    .stApp {{ background:var(--ledger-bg); color:var(--ledger-text); }}
+    .stApp {{ background:var(--askrx-bg); color:var(--askrx-text); }}
+    [data-testid="stBottom"] > div {{ background:var(--askrx-bg); }}
     [data-testid="stHeader"] {{ background:transparent; }}
-    [data-testid="stSidebar"] {{ background:var(--ledger-surface); border-right:1px solid var(--ledger-border); }}
+    [data-testid="stSidebar"] {{ background:var(--askrx-surface); border-right:1px solid var(--askrx-border); }}
     [data-testid="stSidebar"] > div {{ padding-top:1.4rem; }}
     .block-container {{ max-width:{max_width}; padding-top:2.2rem; padding-bottom:5rem; }}
-    h1,h2,h3,p,label {{ color:var(--ledger-text); }}
+    h1,h2,h3,h4,h5,h6,p,label,h1 *,h2 *,h3 *,h4 *,h5 *,h6 *,p *,label * {{ color:var(--askrx-text); }}
+    [data-testid="stCaptionContainer"], [data-testid="stCaptionContainer"] * {{ color:var(--askrx-muted); opacity:1; }}
     h1 {{ letter-spacing:-.045em; font-weight:600; }}
-    [data-testid="stChatMessage"] {{ background:var(--ledger-surface); border:1px solid var(--ledger-border); border-radius:12px; padding:1rem 1.15rem; }}
-    [data-testid="stChatInput"] {{ background:var(--ledger-surface); border:1px solid var(--ledger-border); border-radius:12px; }}
-    [data-testid="stChatInput"] textarea {{ color:var(--ledger-text); background:var(--ledger-surface); }}
-    [data-baseweb="select"] > div {{ color:var(--ledger-text); background:var(--ledger-surface); border-color:var(--ledger-border); }}
-    [data-baseweb="popover"] {{ background:var(--ledger-surface); }}
-    input, textarea {{ color:var(--ledger-text); background:var(--ledger-surface); border-color:var(--ledger-border); }}
-    [data-testid="stDataFrame"] {{ border:1px solid var(--ledger-border); border-radius:8px; overflow:hidden; }}
-    [data-testid="stExpander"] {{ border:1px solid var(--ledger-border); border-radius:8px; background:var(--ledger-surface); }}
-    .stButton > button, .stDownloadButton > button {{ border-radius:7px; border-color:var(--ledger-border); color:var(--ledger-text); background:var(--ledger-surface); min-height:2.4rem; }}
-    .stButton > button:hover, .stDownloadButton > button:hover {{ border-color:var(--ledger-accent); color:var(--ledger-accent); }}
-    .stButton > button:focus-visible, .stDownloadButton > button:focus-visible, textarea:focus-visible, input:focus-visible {{ outline:3px solid var(--ledger-accent); outline-offset:2px; }}
-    .ledger-brand {{ font-size:1.05rem; font-weight:700; letter-spacing:-.025em; margin:0 0 .2rem; }}
-    .ledger-kicker {{ font-size:.72rem; color:var(--ledger-muted); margin:0 0 1.5rem; }}
-    .ledger-rule {{ height:1px; background:var(--ledger-border); margin:1.1rem 0; }}
-    .ledger-empty {{ padding:2.4rem 0 1.2rem; max-width:620px; }}
-    .ledger-empty p {{ color:var(--ledger-muted); font-size:1.05rem; line-height:1.65; }}
-    .ledger-caption {{ color:var(--ledger-muted); font-size:.82rem; }}
-    .guard-card {{ background:var(--ledger-guard-bg); border:1px solid var(--ledger-accent); border-left:4px solid var(--ledger-accent); border-radius:8px; padding:1rem; margin:1rem 0; color:var(--ledger-text); }}
-    .guard-card strong {{ color:var(--ledger-text); font-size:1.05rem; font-weight:600; }}
-    .guard-card p {{ color:var(--ledger-text); margin:.45rem 0; font-size:.95rem; line-height:1.5; }}
+    [data-testid="stChatMessage"] {{ background:var(--askrx-surface); border:1px solid var(--askrx-border); border-radius:12px; padding:1rem 1.15rem; }}
+    [data-testid="stChatInput"] {{ background:var(--askrx-surface); border:1px solid var(--askrx-border); border-radius:12px; }}
+    [data-testid="stChatInput"] > div {{ background:var(--askrx-surface); border-color:var(--askrx-border); color:var(--askrx-text); }}
+    [data-testid="stChatInput"] textarea {{ color:var(--askrx-text); background:var(--askrx-surface); }}
+    [data-testid="stChatInput"] textarea::placeholder {{ color:var(--askrx-muted); }}
+    [data-baseweb="select"] > div {{ color:var(--askrx-text); background:var(--askrx-surface); border-color:var(--askrx-border); }}
+    [data-baseweb="select"] input, [data-baseweb="select"] span {{ color:var(--askrx-text); }}
+    [data-testid="stSelectbox"] [role="group"] {{ color:var(--askrx-text); background:var(--askrx-surface); border-color:var(--askrx-border); }}
+    [data-testid="stSelectbox"] input, [data-testid="stSelectbox"] button {{ color:var(--askrx-text); }}
+    [role="listbox"] {{ color:var(--askrx-text); background:var(--askrx-surface); border:1px solid var(--askrx-border); }}
+    [role="option"] {{ color:var(--askrx-text); }}
+    [role="option"][aria-selected="true"], [role="option"]:hover {{ background:var(--askrx-alt); }}
+    [data-baseweb="popover"] {{ background:var(--askrx-surface); }}
+    input, textarea {{ color:var(--askrx-text); background:var(--askrx-surface); border-color:var(--askrx-border); }}
+    [data-testid="stDataFrame"] {{ border:1px solid var(--askrx-border); border-radius:8px; overflow:hidden; }}
+    [data-testid="stExpander"] {{ border:1px solid var(--askrx-border); border-radius:8px; background:var(--askrx-surface); }}
+    [data-testid="stMetricValue"], [data-testid="stMetricValue"] > div {{ font-size:1.9rem; }}
+    .stButton > button, .stDownloadButton > button, [data-testid="stPopoverButton"] {{ border-radius:7px; border-color:var(--askrx-border); color:var(--askrx-text); background:var(--askrx-surface); min-height:2.4rem; }}
+    .stButton > button:hover, .stDownloadButton > button:hover, [data-testid="stPopoverButton"]:hover {{ border-color:var(--askrx-accent); color:var(--askrx-accent); }}
+    .stButton > button:focus-visible, .stDownloadButton > button:focus-visible, [data-testid="stPopoverButton"]:focus-visible, textarea:focus-visible, input:focus-visible {{ outline:3px solid var(--askrx-accent); outline-offset:2px; }}
+    .askrx-kicker {{ font-size:.72rem; color:var(--askrx-muted); margin:0 0 1.5rem; }}
+    .askrx-rule {{ height:1px; background:var(--askrx-border); margin:1.1rem 0; }}
+    .askrx-empty {{ padding:2.4rem 0 1.2rem; max-width:620px; }}
+    .askrx-empty p {{ color:var(--askrx-muted); font-size:1.05rem; line-height:1.65; }}
+    .askrx-caption {{ color:var(--askrx-muted); font-size:.82rem; }}
+    .guard-card {{ background:var(--askrx-guard-bg); border:1px solid var(--askrx-accent); border-left:4px solid var(--askrx-accent); border-radius:8px; padding:1rem; margin:1rem 0; color:var(--askrx-text); }}
+    .guard-card strong {{ color:var(--askrx-text); font-size:1.05rem; font-weight:600; }}
+    .guard-card p {{ color:var(--askrx-text); margin:.45rem 0; font-size:.95rem; line-height:1.5; }}
     .guard-card details {{ margin-top:.65rem; }}
-    .guard-card summary {{ cursor:pointer; color:var(--ledger-accent); font-weight:500; font-size:.9rem; }}
-    .guard-card pre {{ background:var(--ledger-alt); border:1px solid var(--ledger-border); color:var(--ledger-text); padding:.75rem; border-radius:6px; font-size:.8rem; margin-top:.5rem; overflow-x:auto; white-space:pre-wrap; }}
+    .guard-card summary {{ cursor:pointer; color:var(--askrx-accent); font-weight:500; font-size:.9rem; }}
+    .guard-card pre {{ background:var(--askrx-alt); border:1px solid var(--askrx-border); color:var(--askrx-text); padding:.75rem; border-radius:6px; font-size:.8rem; margin-top:.5rem; overflow-x:auto; white-space:pre-wrap; }}
     .guard-badges {{ margin:.2rem 0 .7rem; }}
-    .guard-badge {{ display:inline-block; padding:.16rem .55rem; margin:0 .35rem .35rem 0; border:1px solid var(--ledger-border); background:var(--ledger-alt); color:var(--ledger-text); border-radius:999px; font-size:.78rem; }}
-    .guard-badge.warn {{ border-color:var(--ledger-warning); color:var(--ledger-warning); }}
+    .guard-badge {{ display:inline-block; padding:.16rem .55rem; margin:0 .35rem .35rem 0; border:1px solid var(--askrx-border); background:var(--askrx-alt); color:var(--askrx-text); border-radius:999px; font-size:.78rem; }}
+    .guard-badge.warn {{ border-color:var(--askrx-warning); color:var(--askrx-warning); }}
     code, pre {{ font-family:'IBM Plex Mono',monospace !important; }}
     {presentation_css}
-    @media (max-width:640px) {{ .block-container {{ padding:1.2rem 1rem 5rem; }} .ledger-empty {{ padding:2rem 0 1rem; }} }}
+    @media (max-width:640px) {{ .block-container {{ padding:1.2rem 1rem 5rem; }} .askrx-empty {{ padding:2rem 0 1rem; }} }}
     </style>
     """,
         unsafe_allow_html=True,
@@ -527,7 +537,11 @@ def render_visualization(task, chart_type, chart, chart_limit):
         st.info("This view needs at least one numeric column and a category or date column. Showing the table instead.")
         st.dataframe(frame, width="stretch", hide_index=True)
         return
-    title = chart.get("title") if isinstance(chart, dict) and chart.get("type") == chart_type and chart.get("title") else (y if chart_type == "kpi" else f"{y} by {x}")
+    title = (
+        chart.get("title")
+        if isinstance(chart, dict) and chart.get("type") == chart_type and chart.get("title")
+        else (y if chart_type == "kpi" else f"{y} by {x}")
+    )
     if chart_type == "kpi":
         value = frame[y].iloc[0] if y in frame.columns else None
         if len(frame) > 1:
@@ -606,7 +620,9 @@ def render_visualization(task, chart_type, chart, chart_limit):
         )
     chart_obj = (
         encoded.properties(title=alt.TitleParams(text=title, anchor="start"), height=chart_height, background=tokens["surface"])
-        .configure_axis(labelColor=tokens["text"], titleColor=tokens["text"], gridColor=tokens["border"], domainColor=tokens["border"], tickColor=tokens["border"])
+        .configure_axis(
+            labelColor=tokens["text"], titleColor=tokens["text"], gridColor=tokens["border"], domainColor=tokens["border"], tickColor=tokens["border"]
+        )
         .configure_legend(labelColor=tokens["text"], titleColor=tokens["text"])
         .configure_title(color=tokens["text"])
         .configure_view(strokeWidth=0)
@@ -687,10 +703,7 @@ def render_guardrail_badges(task):
         badges.append((f"{int(row_limit):,} row limit", False))
     if guardrails.get("truncated"):
         badges.append(("Truncated at row limit", True))
-    spans = "".join(
-        f'<span class="guard-badge{" warn" if warn else ""}">{html.escape(text)}</span>'
-        for text, warn in badges
-    )
+    spans = "".join(f'<span class="guard-badge{" warn" if warn else ""}">{html.escape(text)}</span>' for text, warn in badges)
     st.markdown(f'<div class="guard-badges">{spans}</div>', unsafe_allow_html=True)
 
 
@@ -749,7 +762,7 @@ def render_task_result(task, index, message_id, chart_limit, question):
             st.download_button(
                 f"Download {task_id} CSV",
                 data=csv_bytes,
-                file_name=f"pharmacy_analysis_{safe_task_id}.csv",
+                file_name=f"askrx_analysis_{safe_task_id}.csv",
                 mime="text/csv",
                 key=f"dl_csv_{message_id}_{safe_task_id}_{index}",
                 width="stretch",
@@ -794,7 +807,7 @@ def render_result(result, message_id="0", question=""):
         st.download_button(
             "Download JSON report",
             data=build_report_json_text(question, result, url),
-            file_name=f"pharmacy_report_{message_id}.json",
+            file_name=f"askrx_report_{message_id}.json",
             mime="application/json",
             key=f"dl-json-{message_id}",
             width="stretch",
@@ -803,7 +816,7 @@ def render_result(result, message_id="0", question=""):
         st.download_button(
             "Download Markdown report",
             data=build_report_markdown(question, result, url),
-            file_name=f"pharmacy_report_{message_id}.md",
+            file_name=f"askrx_report_{message_id}.md",
             mime="text/markdown",
             key=f"dl-md-{message_id}",
             width="stretch",
@@ -844,7 +857,7 @@ def render_overview():
     except Exception as error:
         st.caption(f"Overview unavailable: {error}")
         return
-    cols = st.columns(5)
+    cols = st.columns([1, 2.2, 1.1, 1.2, 1.1])
     cols[0].metric("Branches", f"{int(data.get('branch_count') or 0):,}")
     cols[1].metric("30-day revenue", f"{float(data.get('revenue_30d') or 0):,.0f} MAD")
     cols[2].metric("Low-stock items", f"{int(data.get('low_stock_count') or 0):,}")
@@ -878,7 +891,7 @@ def render_audit_timeline():
         st.download_button(
             "Download audit Markdown",
             data=build_audit_markdown(title, events),
-            file_name="pharmacy_audit_timeline.md",
+            file_name="askrx_audit_timeline.md",
             mime="text/markdown",
             key=f"audit-md-{st.session_state.get('chat_id')}",
             width="stretch",
@@ -889,16 +902,18 @@ def show_error(error):
     st.error(f"Could not reach the analytics service: {error}. Check that the backend is running and try again.")
 
 
-st.set_page_config(page_title="Dispensary Ledger", page_icon="✚", layout="wide", initial_sidebar_state="expanded")
+st.set_page_config(page_title="AskRx", page_icon="docs/brand/favicon.png", layout="wide", initial_sidebar_state="expanded")
 init_state()
 apply_theme(st.session_state.theme, bool(st.session_state.get("presentation_mode")))
 
 with st.sidebar:
-    st.markdown('<p class="ledger-brand">Dispensary Ledger</p><p class="ledger-kicker">PHARMACY NETWORK · ANALYTICS</p>', unsafe_allow_html=True)
+    logo_path = "docs/brand/askrx-logo-dark.svg" if st.session_state.theme == "Dark" else "docs/brand/askrx-logo-light.svg"
+    st.logo(logo_path, icon_image="docs/brand/favicon.svg", size="large")
+    st.markdown('<p class="askrx-kicker">PHARMACY NETWORK · ANALYTICS</p>', unsafe_allow_html=True)
     if st.button("＋  New chat", width="stretch", type="primary"):
         clear_chat_state()
         st.rerun()
-    st.markdown('<div class="ledger-rule"></div>', unsafe_allow_html=True)
+    st.markdown('<div class="askrx-rule"></div>', unsafe_allow_html=True)
     st.subheader("Recent chats")
     try:
         chats = response_or_raise(api_get("/chats")).json().get("chats", [])
@@ -928,7 +943,7 @@ with st.sidebar:
     if st.session_state.pending_plan:
         if st.button("Unlock pending plan", key="unlock-sidebar", width="stretch"):
             unlock_chat()
-    st.markdown('<div class="ledger-rule"></div>', unsafe_allow_html=True)
+    st.markdown('<div class="askrx-rule"></div>', unsafe_allow_html=True)
     st.selectbox("Appearance", ["Light", "Dark"], key="theme")
     st.subheader("Query settings")
     st.caption(f"Backend · {API_URL}")
@@ -976,17 +991,20 @@ with st.sidebar:
     if st.session_state.models_error:
         st.caption(f"Model list unavailable: {st.session_state.models_error}")
 
-toolbar = st.columns([0.8, 0.2])
+toolbar = st.columns([0.7, 0.3])
 with toolbar[1]:
     st.toggle("Presentation mode", key="presentation_mode", help="Hide the sidebar, widen the page and enlarge charts.")
 
-st.title("Pharmacy analysis")
+st.title("AskRx")
 render_last_error()
 
 is_home = not st.session_state.messages
 if is_home:
     render_overview()
-    st.markdown('<div class="ledger-empty"><h2>What would you like to know?</h2><p>Ask about sales, stock, prescriptions, insurance coverage, or returns across your pharmacy network. You will review and approve a plain-language plan before any query runs.</p></div>', unsafe_allow_html=True)
+    st.markdown(
+        '<div class="askrx-empty"><h2>What would you like to know?</h2><p>Ask about sales, stock, prescriptions, insurance coverage, or returns across your pharmacy network. You will review and approve a plain-language plan before any query runs.</p></div>',
+        unsafe_allow_html=True,
+    )
     render_templates()
 else:
     render_audit_timeline()
@@ -1015,9 +1033,7 @@ else:
                 elif result.get("results") is not None:
                     render_result(result, message_id=str(message.get("id", index)), question=last_question)
 
-if st.session_state.pending_plan and not any(
-    (message.get("result") or {}).get("status") == "awaiting_approval" for message in st.session_state.messages
-):
+if st.session_state.pending_plan and not any((message.get("result") or {}).get("status") == "awaiting_approval" for message in st.session_state.messages):
     st.warning("A plan is still waiting in the background. Unlock the chat if you need to ask a new question.")
     if st.button("Unlock chat", key="unlock-pending-banner", width="stretch"):
         unlock_chat()

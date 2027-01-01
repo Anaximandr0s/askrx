@@ -23,6 +23,7 @@ def _embeddings():
     global _embedding_client
     if _embedding_client is None:
         from langchain_ollama import OllamaEmbeddings
+
         _embedding_client = OllamaEmbeddings(model=settings.embedding_model, base_url=settings.ollama_base_url)
     return _embedding_client
 
@@ -113,7 +114,13 @@ def index_assets():
         if client.collection_exists(collection):
             client.delete_collection(collection)
         client.create_collection(collection, vectors_config=models.VectorParams(size=len(vectors[0]), distance=models.Distance.COSINE))
-        client.upsert(collection, points=[models.PointStruct(id=str(uuid.uuid5(uuid.NAMESPACE_URL, f"{collection}:{doc['text']}")), vector=vector, payload=doc) for doc, vector in zip(docs, vectors)])
+        client.upsert(
+            collection,
+            points=[
+                models.PointStruct(id=str(uuid.uuid5(uuid.NAMESPACE_URL, f"{collection}:{doc['text']}")), vector=vector, payload=doc)
+                for doc, vector in zip(docs, vectors)
+            ],
+        )
     _save_index_state(fingerprint)
 
 
@@ -141,13 +148,21 @@ def _search(collection: str, query: str, limit: int = 4) -> list[dict]:
         text = payload.get("text")
         if not text:
             continue
-        results.append({"id": str(hit.id), "text": text, "score": round(float(hit.score), 6), "metadata": {key: value for key, value in payload.items() if key != "text"}})
+        results.append(
+            {"id": str(hit.id), "text": text, "score": round(float(hit.score), 6), "metadata": {key: value for key, value in payload.items() if key != "text"}}
+        )
     return results
 
 
 def _collect(collection: str, queries: list[str], limit: int, cap: int, trace_id: str | None = None) -> str:
     queries = list(dict.fromkeys(queries))[:8]
-    with observation("qdrant_retrieval", as_type="retriever", input={"collection": collection, "queries": queries, "top_k": limit, "cap": cap}, metadata={"collection": collection, "top_k": limit, "cap": cap}, trace_id=trace_id) as span:
+    with observation(
+        "qdrant_retrieval",
+        as_type="retriever",
+        input={"collection": collection, "queries": queries, "top_k": limit, "cap": cap},
+        metadata={"collection": collection, "top_k": limit, "cap": cap},
+        trace_id=trace_id,
+    ) as span:
         seen: dict[str, dict] = {}
         for query in queries:
             for hit in _search(collection, query, limit):
@@ -165,13 +180,23 @@ def _collect(collection: str, queries: list[str], limit: int, cap: int, trace_id
                     for doc in ranked
                 ],
             },
-            metadata={"collection": collection, "top_k": limit, "cap": cap, "query_count": len(queries), "retrieved_documents": len(seen), "kept_documents": len(ranked)},
+            metadata={
+                "collection": collection,
+                "top_k": limit,
+                "cap": cap,
+                "query_count": len(queries),
+                "retrieved_documents": len(seen),
+                "kept_documents": len(ranked),
+            },
         )
     return "\n\n".join(doc["text"] for doc in ranked)
 
 
-def generate_vect_db_queries(model, question: str, task: str, results: list[dict], trace_id: str | None = None, model_name: str | None = None) -> dict[str, list[str]]:
+def generate_vect_db_queries(
+    model, question: str, task: str, results: list[dict], trace_id: str | None = None, model_name: str | None = None
+) -> dict[str, list[str]]:
     from langchain_core.messages import HumanMessage, SystemMessage
+
     from app.models import VectorDBQueries
     from app.prompts import VECTOR_DECOMPOSITION
 
@@ -188,7 +213,7 @@ def generate_vect_db_queries(model, question: str, task: str, results: list[dict
     try:
         text = str(response.content).strip()
         start = min(index for index in (text.find("{"), text.find("[")) if index != -1)
-        payload = json.loads(text[start:max(text.rfind("}"), text.rfind("]")) + 1])
+        payload = json.loads(text[start : max(text.rfind("}"), text.rfind("]")) + 1])
         items = payload if isinstance(payload, list) else [payload]
         decomposition = VectorDBQueries(
             schema_queries=_strings([item.get("schema_queries", item.get("schema")) for item in items if isinstance(item, dict)]),

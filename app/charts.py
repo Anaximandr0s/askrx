@@ -96,7 +96,7 @@ def _extract_json(text: str) -> dict:
     start, end = text.find("{"), text.rfind("}")
     if start == -1 or end <= start:
         raise ValueError("Chart spec response was not JSON.")
-    payload = json.loads(text[start:end + 1])
+    payload = json.loads(text[start : end + 1])
     if not isinstance(payload, dict):
         raise ValueError("Chart spec response was not an object.")
     return payload
@@ -137,14 +137,21 @@ def validate_chart_spec(spec: ChartSpec, expected_type: str, columns: list[str],
     return {"type": spec.type, "x": x, "y": spec.y, "series": series, "title": title}
 
 
-def select_chart(model, *, trace_id: str | None, model_name: str | None, question: str, task: dict, plan: dict, columns: list[str], rows: list[dict]) -> dict[str, Any] | None:
+def select_chart(
+    model, *, trace_id: str | None, model_name: str | None, question: str, task: dict, plan: dict, columns: list[str], rows: list[dict]
+) -> dict[str, Any] | None:
     columns = _columns_of(columns, rows)
     if not rows:
         return None
     goal = str((task or {}).get("goal") or (plan or {}).get("goal") or "")
     expected = resolve_expected_type(task, plan, columns, rows)
     metadata = {"task_id": (task or {}).get("id"), "expected_type": expected, "row_count": len(rows), "columns": len(columns)}
-    with observation("chart_selection", input={"question": question[:500], "task_goal": goal[:500], "columns": columns, "row_count": len(rows), "expected_type": expected}, metadata=metadata, trace_id=trace_id) as span:
+    with observation(
+        "chart_selection",
+        input={"question": question[:500], "task_goal": goal[:500], "columns": columns, "row_count": len(rows), "expected_type": expected},
+        metadata=metadata,
+        trace_id=trace_id,
+    ) as span:
         if expected == "table":
             chart = {"type": "table"}
             span.update(output=chart, metadata={**metadata, "fallback": False, "llm_used": False})
@@ -160,7 +167,13 @@ def select_chart(model, *, trace_id: str | None, model_name: str | None, questio
         }
         spec = None
         try:
-            response = invoke_model(model, [SystemMessage(content=CHART_SPEC), HumanMessage(content=json.dumps(payload, default=str))], trace_id=trace_id, model_name=model_name, trace_name="chart_spec_llm")
+            response = invoke_model(
+                model,
+                [SystemMessage(content=CHART_SPEC), HumanMessage(content=json.dumps(payload, default=str))],
+                trace_id=trace_id,
+                model_name=model_name,
+                trace_name="chart_spec_llm",
+            )
             spec = ChartSpec.model_validate(_extract_json(str(response.content)))
             chart = validate_chart_spec(spec, expected, columns, rows, default_title=goal)
         except Exception as error:

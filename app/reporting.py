@@ -117,7 +117,7 @@ def _markdown_preview(columns: list[str], rows: list[dict], limit: int = 5) -> l
 
 def build_report_markdown(question: str, result: dict, url: str = "") -> str:
     lines = [
-        "# Pharmacy analysis report",
+        "# AskRx analysis report",
         "",
         f"**Question:** {question}",
         f"**Status:** {result.get('status', 'unknown')}",

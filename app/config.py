@@ -26,12 +26,8 @@ class Settings:
     embedding_model: str = os.getenv("EMBEDDING_MODEL", "qwen3-embedding:0.6b")
     ollama_base_url: str = os.getenv("OLLAMA_BASE_URL", "http://localhost:11434")
     qdrant_url: str = os.getenv("QDRANT_URL", "http://localhost:6333")
-    pharmacy_database_url: str = os.getenv(
-        "PHARMACY_DATABASE_URL", "postgresql://pharmacy_readonly:pharmacy_readonly_dev@localhost:5432/pharmacy"
-    )
-    chat_database_url: str = os.getenv(
-        "CHAT_DATABASE_URL", "postgresql://postgres:postgres@localhost:5432/chat_history"
-    )
+    pharmacy_database_url: str = os.getenv("PHARMACY_DATABASE_URL", "postgresql://pharmacy_readonly:pharmacy_readonly_dev@localhost:5432/pharmacy")
+    chat_database_url: str = os.getenv("CHAT_DATABASE_URL", "postgresql://postgres:postgres@localhost:5432/chat_history")
     max_retries: int = min(3, max(0, int(os.getenv("MAX_RETRIES", "3"))))
     query_timeout_seconds: int = int(os.getenv("QUERY_TIMEOUT_SECONDS", "30"))
     query_row_limit: int = int(os.getenv("QUERY_ROW_LIMIT", "1000"))

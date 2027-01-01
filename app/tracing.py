@@ -1,4 +1,3 @@
-import json
 import re
 import sys
 import time
@@ -14,7 +13,9 @@ except Exception:
     Langfuse = None
     propagate_attributes = None
 
-_SENSITIVE_COLUMN = re.compile(r"(password|passwd|hash|secret|token|email|phone|address|contact|ssn|national_id|card|full_name|first_name|last_name|date_of_birth|birth_date|dob)", re.I)
+_SENSITIVE_COLUMN = re.compile(
+    r"(password|passwd|hash|secret|token|email|phone|address|contact|ssn|national_id|card|full_name|first_name|last_name|date_of_birth|birth_date|dob)", re.I
+)
 _SECRET_PATTERNS = (
     (re.compile(r"(postgres(?:ql)?://[^:\s/]+:)[^@\s/]+(@)", re.I), r"\1***\2"),
     (re.compile(r"\b(gsk_|pk-lf-|sk-lf-)[A-Za-z0-9_\-]+"), r"\1***"),
@@ -197,7 +198,7 @@ def trace_run(*, trace_id: str, session_id: str, question: str, turn_id: str, mo
     span = _NullSpan()
     try:
         manager = client.start_as_current_observation(
-            name="pharmacy_question",
+            name="askrx_question",
             as_type="agent",
             trace_context={"trace_id": trace_id},
             input=sanitize({"question": question, "model": model_name, "turn_id": turn_id}),
@@ -210,7 +211,7 @@ def trace_run(*, trace_id: str, session_id: str, question: str, turn_id: str, mo
     propagated = None
     if propagate_attributes is not None:
         try:
-            propagated = propagate_attributes(session_id=session_id, trace_name="pharmacy_question", metadata={"thread_id": session_id})
+            propagated = propagate_attributes(session_id=session_id, trace_name="askrx_question", metadata={"thread_id": session_id})
             propagated.__enter__()
         except Exception:
             propagated = None
@@ -264,7 +265,14 @@ def invoke_model(model, messages, *, trace_id: str | None = None, model_name: st
         return _invoke(model, messages)
     started = time.perf_counter()
     prompt = [{"role": getattr(message, "type", type(message).__name__), "content": getattr(message, "content", str(message))} for message in messages]
-    with observation(trace_name, as_type="generation", input={"messages": prompt}, model=model_name, model_parameters={"temperature": settings.llm_temperature}, trace_id=trace_id) as span:
+    with observation(
+        trace_name,
+        as_type="generation",
+        input={"messages": prompt},
+        model=model_name,
+        model_parameters={"temperature": settings.llm_temperature},
+        trace_id=trace_id,
+    ) as span:
         response = _invoke(model, messages)
         latency_ms = round((time.perf_counter() - started) * 1000, 2)
         usage = getattr(response, "usage_metadata", None) or {}

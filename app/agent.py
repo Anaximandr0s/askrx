@@ -71,7 +71,7 @@ def _extract_json(text: str) -> dict:
     start, end = text.find("{"), text.rfind("}")
     if start == -1 or end <= start:
         raise ValueError("Model did not return a JSON object.")
-    payload = json.loads(text[start:end + 1])
+    payload = json.loads(text[start : end + 1])
     if not isinstance(payload, dict):
         raise ValueError("Model did not return a JSON object.")
     return payload
@@ -101,7 +101,10 @@ def _invoke_json(model, schema, messages, *, trace_id=None, model_name=None, tra
     for attempt in range(3):
         current = messages
         if attempt:
-            current = [*messages[:-1], HumanMessage(content=str(messages[-1].content) + "\nReturn only the JSON object matching the required schema, with no markdown or extra text.")]
+            current = [
+                *messages[:-1],
+                HumanMessage(content=str(messages[-1].content) + "\nReturn only the JSON object matching the required schema, with no markdown or extra text."),
+            ]
         response = invoke_model(model, current, trace_id=trace_id, model_name=model_name, trace_name=trace_name if attempt == 0 else f"{trace_name}_retry")
         text = str(response.content)
         try:
@@ -123,12 +126,21 @@ def _invoke_json(model, schema, messages, *, trace_id=None, model_name=None, tra
 
 
 def _history(conversation: list[dict[str, str]]):
-    return [AIMessage(content=m["content"]) if m["role"] == "assistant" else HumanMessage(content=m["content"]) for m in conversation[-12:] if m.get("role") in ("user", "assistant")]
+    return [
+        AIMessage(content=m["content"]) if m["role"] == "assistant" else HumanMessage(content=m["content"])
+        for m in conversation[-12:]
+        if m.get("role") in ("user", "assistant")
+    ]
 
 
 def _normalize_plan(proposal: TaskPlan, question: str) -> TaskPlan:
     ids = [task.id for task in proposal.tasks]
-    if not ids or len(ids) > 8 or len(ids) != len(set(ids)) or any(dependency not in ids[:i] for i, task in enumerate(proposal.tasks) for dependency in task.depends_on):
+    if (
+        not ids
+        or len(ids) > 8
+        or len(ids) != len(set(ids))
+        or any(dependency not in ids[:i] for i, task in enumerate(proposal.tasks) for dependency in task.depends_on)
+    ):
         return TaskPlan(goal=proposal.goal or question, output_format=proposal.output_format, tasks=[Task(id="task_1", goal=question, depends_on=[])])
     if not proposal.goal:
         proposal = TaskPlan(goal=proposal.tasks[0].goal or question, output_format=proposal.output_format, tasks=proposal.tasks)
@@ -184,7 +196,15 @@ def _task_sql_graph():
             )
             span.update(output=queries, metadata={"task_id": task.get("id"), "queries": {key: len(value) for key, value in queries.items()}})
         db_results = retrieve_schema(queries, trace_id=trace_id) + retrieve_values(queries, trace_id=trace_id) + retrieve_examples(queries, trace_id=trace_id)
-        return {"db_results": db_results, "context": "\n\n".join(dict.fromkeys(db_results)), "corrections": 0, "retry_count": 0, "error": "", "error_code": "", "status": "running"}
+        return {
+            "db_results": db_results,
+            "context": "\n\n".join(dict.fromkeys(db_results)),
+            "corrections": 0,
+            "retry_count": 0,
+            "error": "",
+            "error_code": "",
+            "status": "running",
+        }
 
     def merge_context(state: SQLTaskState):
         context = state.get("context") or "\n\n".join(dict.fromkeys(state.get("db_results", [])))
@@ -240,13 +260,31 @@ def _task_sql_graph():
                 span.update(output={"explain": plan, "ok": True, "task_id": task_id, "retry_number": retry_number})
                 return {"explain": plan, "error": "", "error_code": ""}
             except UnsafeQuery as error:
-                span.update(output={"explain": [], "ok": False, "error": str(error), "error_code": POLICY_BLOCKED, "retry_number": retry_number}, level="ERROR", status_message=str(error)[:500])
+                span.update(
+                    output={"explain": [], "ok": False, "error": str(error), "error_code": POLICY_BLOCKED, "retry_number": retry_number},
+                    level="ERROR",
+                    status_message=str(error)[:500],
+                )
                 return {"explain": [], "error": str(error), "error_code": POLICY_BLOCKED}
             except ParseError as error:
-                span.update(output={"explain": [], "ok": False, "error": "The generated SQL could not be parsed.", "error_code": VALIDATION_ERROR, "retry_number": retry_number}, level="ERROR", status_message=str(error)[:500])
+                span.update(
+                    output={
+                        "explain": [],
+                        "ok": False,
+                        "error": "The generated SQL could not be parsed.",
+                        "error_code": VALIDATION_ERROR,
+                        "retry_number": retry_number,
+                    },
+                    level="ERROR",
+                    status_message=str(error)[:500],
+                )
                 return {"explain": [], "error": "The generated SQL could not be parsed.", "error_code": VALIDATION_ERROR}
             except Exception as error:
-                span.update(output={"explain": [], "ok": False, "error": str(error), "error_code": EXECUTION_ERROR, "retry_number": retry_number}, level="ERROR", status_message=str(error)[:500])
+                span.update(
+                    output={"explain": [], "ok": False, "error": str(error), "error_code": EXECUTION_ERROR, "retry_number": retry_number},
+                    level="ERROR",
+                    status_message=str(error)[:500],
+                )
                 return {"explain": [], "error": str(error), "error_code": EXECUTION_ERROR}
 
     def review(state: SQLTaskState):
@@ -271,12 +309,24 @@ def _task_sql_graph():
         ) as span:
             if state.get("error_code") == POLICY_BLOCKED:
                 reason = state.get("error") or "The query was blocked by the compliance policy."
-                span.update(output={"ok": False, "reason": reason, "retry_number": retries, "error_code": POLICY_BLOCKED}, level="ERROR", status_message=reason[:500])
+                span.update(
+                    output={"ok": False, "reason": reason, "retry_number": retries, "error_code": POLICY_BLOCKED}, level="ERROR", status_message=reason[:500]
+                )
                 return {"status": "failed", "retry": False, "retry_count": retries, "error": reason, "error_code": POLICY_BLOCKED}
             if retries >= settings.max_retries:
                 error_code = state.get("error_code") or VALIDATION_ERROR
-                span.update(output={"ok": False, "reason": "Maximum SQL retries reached.", "retry_number": retries, "error_code": error_code}, level="ERROR", status_message="Maximum SQL retries reached.")
-                return {"status": "failed", "retry": False, "retry_count": retries, "error": state.get("error") or "Maximum SQL retries reached.", "error_code": error_code}
+                span.update(
+                    output={"ok": False, "reason": "Maximum SQL retries reached.", "retry_number": retries, "error_code": error_code},
+                    level="ERROR",
+                    status_message="Maximum SQL retries reached.",
+                )
+                return {
+                    "status": "failed",
+                    "retry": False,
+                    "retry_count": retries,
+                    "error": state.get("error") or "Maximum SQL retries reached.",
+                    "error_code": error_code,
+                }
             model = language_model(state.get("model_name"))
             content = json.dumps(
                 {
@@ -305,12 +355,35 @@ def _task_sql_graph():
             if not state.get("error") and verdict.ok and same_query:
                 result = {"retry": False, "status": "validated", "error_code": ""}
             elif retries >= settings.max_retries or same_query:
-                result = {"retry": False, "status": "failed", "error": state.get("error") or verdict.reason or "The SQL query could not be validated.", "error_code": state.get("error_code") or VALIDATION_ERROR, "retry_count": retries, "corrections": retries}
+                result = {
+                    "retry": False,
+                    "status": "failed",
+                    "error": state.get("error") or verdict.reason or "The SQL query could not be validated.",
+                    "error_code": state.get("error_code") or VALIDATION_ERROR,
+                    "retry_count": retries,
+                    "corrections": retries,
+                }
             else:
                 retries += 1
-                result = {"sql": corrected, "corrections": retries, "retry_count": retries, "error": "", "error_code": "", "retry": True, "status": "correcting"}
+                result = {
+                    "sql": corrected,
+                    "corrections": retries,
+                    "retry_count": retries,
+                    "error": "",
+                    "error_code": "",
+                    "retry": True,
+                    "status": "correcting",
+                }
             span.update(
-                output={"ok": verdict.ok, "query": corrected, "reason": verdict.reason, "same_query": same_query, "retry_number": retries, "status": result["status"], "error_code": result.get("error_code", "")},
+                output={
+                    "ok": verdict.ok,
+                    "query": corrected,
+                    "reason": verdict.reason,
+                    "same_query": same_query,
+                    "retry_number": retries,
+                    "status": result["status"],
+                    "error_code": result.get("error_code", ""),
+                },
                 level="ERROR" if result["status"] == "failed" else "DEFAULT",
                 status_message=str(result.get("error") or "")[:500] or None,
             )
@@ -340,7 +413,15 @@ def _task_sql_graph():
                     },
                     metadata={"task_id": task_id, "row_count": len(rows), "duration_ms": execution_ms, "row_limit": settings.query_row_limit},
                 )
-                return {"columns": columns, "rows": rows, "status": "completed", "error": "", "error_code": "", "truncated": truncated, "execution_ms": execution_ms}
+                return {
+                    "columns": columns,
+                    "rows": rows,
+                    "status": "completed",
+                    "error": "",
+                    "error_code": "",
+                    "truncated": truncated,
+                    "execution_ms": execution_ms,
+                }
             except UnsafeQuery as error:
                 execution_ms = round((time.perf_counter() - started) * 1000, 2)
                 span.update(
@@ -393,7 +474,9 @@ def build_agent(checkpointer=None):
 
     def plan_question(state: AgentState):
         model = language_model(state.get("model_name"))
-        content = json.dumps({"question": state["question"], "conversation": state.get("conversation", [])[-12:], "today": settings.reference_date}, default=str)
+        content = json.dumps(
+            {"question": state["question"], "conversation": state.get("conversation", [])[-12:], "today": settings.reference_date}, default=str
+        )
         with observation(
             "planning",
             input={"question": state["question"], "mode": "initial", "today": settings.reference_date},
@@ -437,7 +520,13 @@ def build_agent(checkpointer=None):
         )
         with observation(
             "planning",
-            input={"question": state["question"], "mode": "revision", "previous_plan": state.get("plan", {}), "feedback_history": state.get("feedback_history", []), "today": settings.reference_date},
+            input={
+                "question": state["question"],
+                "mode": "revision",
+                "previous_plan": state.get("plan", {}),
+                "feedback_history": state.get("feedback_history", []),
+                "today": settings.reference_date,
+            },
             metadata={"model": state.get("model_name"), "turn_id": state.get("turn_id"), "version": version},
             trace_id=state.get("trace_id"),
         ) as span:
@@ -496,7 +585,30 @@ def build_agent(checkpointer=None):
         completed = {item["task_id"] for item in results}
         ready = [task for task in tasks if task["id"] not in completed and set(task.get("depends_on", [])) <= completed]
         if not ready and len(completed) < len(tasks):
-            blocked = [{"task_id": task["id"], "goal": task.get("goal") or "", "turn_id": state.get("turn_id"), "sql": "", "columns": [], "rows": [], "status": "failed", "error": "Task dependencies could not be resolved.", "error_code": EXECUTION_ERROR, "corrections": 0, "chart": None, "explain_summary": "", "guardrails": {"read_only": True, "timeout_seconds": settings.query_timeout_seconds, "row_limit": settings.query_row_limit, "truncated": False}} for task in tasks if task["id"] not in completed]
+            blocked = [
+                {
+                    "task_id": task["id"],
+                    "goal": task.get("goal") or "",
+                    "turn_id": state.get("turn_id"),
+                    "sql": "",
+                    "columns": [],
+                    "rows": [],
+                    "status": "failed",
+                    "error": "Task dependencies could not be resolved.",
+                    "error_code": EXECUTION_ERROR,
+                    "corrections": 0,
+                    "chart": None,
+                    "explain_summary": "",
+                    "guardrails": {
+                        "read_only": True,
+                        "timeout_seconds": settings.query_timeout_seconds,
+                        "row_limit": settings.query_row_limit,
+                        "truncated": False,
+                    },
+                }
+                for task in tasks
+                if task["id"] not in completed
+            ]
             return {"results": blocked, "ready_tasks": []}
         return {"ready_tasks": ready}
 
@@ -604,11 +716,20 @@ def build_agent(checkpointer=None):
             sample = mask_rows(columns, rows, settings.trace_sample_rows)
             prompt_results.append({**result, "columns": columns, "rows": [[row.get(column) for column in columns] for row in sample], "rows_total": len(rows)})
         content = json.dumps({"question": state["question"], "results": prompt_results}, default=str)
-        with observation("answer_composition", input={"question": state["question"], "task_count": len(results)}, metadata={"model": state.get("model_name"), "turn_id": state.get("turn_id")}, trace_id=state.get("trace_id")) as span:
+        with observation(
+            "answer_composition",
+            input={"question": state["question"], "task_count": len(results)},
+            metadata={"model": state.get("model_name"), "turn_id": state.get("turn_id")},
+            trace_id=state.get("trace_id"),
+        ) as span:
             try:
                 response = invoke_model(
                     model,
-                    [SystemMessage(content=ANSWER.format(reference_date=settings.reference_date)), *_history(state.get("conversation", [])), HumanMessage(content=content)],
+                    [
+                        SystemMessage(content=ANSWER.format(reference_date=settings.reference_date)),
+                        *_history(state.get("conversation", [])),
+                        HumanMessage(content=content),
+                    ],
                     trace_id=state.get("trace_id"),
                     model_name=state.get("model_name"),
                     trace_name="answer_generation",
@@ -630,7 +751,9 @@ def build_agent(checkpointer=None):
     graph.add_node("compose_answer", answer)
     graph.add_edge(START, "plan_question")
     graph.add_edge("plan_question", "present_plan")
-    graph.add_conditional_edges("present_plan", after_approval, {"schedule_tasks": "schedule_tasks", "revise_plan": "revise_plan", "cancel_plan": "cancel_plan"})
+    graph.add_conditional_edges(
+        "present_plan", after_approval, {"schedule_tasks": "schedule_tasks", "revise_plan": "revise_plan", "cancel_plan": "cancel_plan"}
+    )
     graph.add_edge("revise_plan", "present_plan")
     graph.add_edge("cancel_plan", END)
     graph.add_conditional_edges("schedule_tasks", dispatch, ["run_sql", "compose_answer"])

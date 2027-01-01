@@ -85,9 +85,9 @@ def validate_select(query: str) -> str:
     if any(column.name.lower() in restricted_aliases and not column.table for column in projection_columns):
         raise UnsafeQuery("Queries cannot return full rows from tables with contact or credential columns.")
     stars = list(root.find_all(exp.Star))
-    if any(not isinstance(star.parent, exp.Count) and not (
-        isinstance(star.parent, exp.Column) and isinstance(star.parent.parent, exp.Count)
-    ) for star in stars):
+    if any(
+        not isinstance(star.parent, exp.Count) and not (isinstance(star.parent, exp.Column) and isinstance(star.parent.parent, exp.Count)) for star in stars
+    ):
         raise UnsafeQuery("Use explicit column names; wildcard projections are not allowed.")
     if any(isinstance(node, exp.Into) for node in root.walk()):
         raise UnsafeQuery("SELECT INTO is not permitted.")

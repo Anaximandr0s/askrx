@@ -58,10 +58,22 @@ def test_select_chart_falls_back_to_table_on_invalid_spec(monkeypatch):
     columns = ["provider", "patients"]
     rows = [{"provider": "CNSS", "patients": 100}, {"provider": "CNOPS", "patients": 50}]
     task = {"id": "task_1", "goal": "Compare patients by provider", "output_format": "bar"}
-    monkeypatch.setattr(charts, "invoke_model", lambda *args, **kwargs: SimpleNamespace(content=json.dumps({"type": "bar", "x": "missing", "y": "patients", "series": None, "title": "Bad"})))
-    assert charts.select_chart(object(), trace_id=None, model_name="fake", question="Compare patients", task=task, plan={}, columns=columns, rows=rows) == {"type": "table"}
+    monkeypatch.setattr(
+        charts,
+        "invoke_model",
+        lambda *args, **kwargs: SimpleNamespace(content=json.dumps({"type": "bar", "x": "missing", "y": "patients", "series": None, "title": "Bad"})),
+    )
+    assert charts.select_chart(object(), trace_id=None, model_name="fake", question="Compare patients", task=task, plan={}, columns=columns, rows=rows) == {
+        "type": "table"
+    }
 
-    monkeypatch.setattr(charts, "invoke_model", lambda *args, **kwargs: SimpleNamespace(content=json.dumps({"type": "bar", "x": "provider", "y": "patients", "series": None, "title": "Patients by provider"})))
+    monkeypatch.setattr(
+        charts,
+        "invoke_model",
+        lambda *args, **kwargs: SimpleNamespace(
+            content=json.dumps({"type": "bar", "x": "provider", "y": "patients", "series": None, "title": "Patients by provider"})
+        ),
+    )
     chart = charts.select_chart(object(), trace_id=None, model_name="fake", question="Compare patients", task=task, plan={}, columns=columns, rows=rows)
     assert chart == {"type": "bar", "x": "provider", "y": "patients", "series": None, "title": "Patients by provider"}
 
@@ -73,5 +85,10 @@ def test_select_chart_uses_table_without_llm_for_table_format(monkeypatch):
     monkeypatch.setattr(charts, "invoke_model", fail)
     task = {"id": "task_1", "goal": "Details", "output_format": "table"}
     rows = [{"provider": "CNSS", "patients": 100}]
-    assert charts.select_chart(object(), trace_id=None, model_name="fake", question="Details", task=task, plan={}, columns=["provider", "patients"], rows=rows) == {"type": "table"}
-    assert charts.select_chart(object(), trace_id=None, model_name="fake", question="Details", task=task, plan={}, columns=["provider", "patients"], rows=[]) is None
+    assert charts.select_chart(
+        object(), trace_id=None, model_name="fake", question="Details", task=task, plan={}, columns=["provider", "patients"], rows=rows
+    ) == {"type": "table"}
+    assert (
+        charts.select_chart(object(), trace_id=None, model_name="fake", question="Details", task=task, plan={}, columns=["provider", "patients"], rows=[])
+        is None
+    )

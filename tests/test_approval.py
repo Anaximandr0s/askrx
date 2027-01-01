@@ -6,7 +6,7 @@ from langgraph.checkpoint.memory import MemorySaver
 from langgraph.types import Command
 
 import app.agent as agent
-from app.prompts import ANSWER, PLANNER, PLAN_REVISER, SQL_GENERATOR, SQL_REVIEW, VECTOR_DECOMPOSITION
+from app.prompts import PLAN_REVISER, PLANNER, SQL_GENERATOR, SQL_REVIEW, VECTOR_DECOMPOSITION
 
 
 class FakeResponse:
@@ -39,7 +39,9 @@ class FakeModel:
         if system == SQL_GENERATOR:
             return FakeResponse(json.dumps({"query": "SELECT COUNT(*) AS sale_count FROM sales"}))
         if system == SQL_REVIEW:
-            return FakeResponse(json.dumps({"ok": True, "query": payload.get("query", "SELECT COUNT(*) AS sale_count FROM sales"), "reason": "matches the approved plan"}))
+            return FakeResponse(
+                json.dumps({"ok": True, "query": payload.get("query", "SELECT COUNT(*) AS sale_count FROM sales"), "reason": "matches the approved plan"})
+            )
         if system == VECTOR_DECOMPOSITION:
             return FakeResponse(json.dumps({"schema_queries": ["sales"], "value": ["sales"], "example": ["count sales"]}))
         if system.startswith("Answer the user's analytical question"):
@@ -221,9 +223,21 @@ def test_invoke_json_surfaces_refusal_and_validation_errors(monkeypatch):
     monkeypatch.setattr(agent, "invoke_model", lambda model, messages, **kwargs: model.invoke(messages))
 
     with pytest.raises(agent.AgentError) as refused:
-        agent._invoke_json(Model("I'm sorry, I cannot help with that."), agent.TaskPlan, [SystemMessage(content="system"), HumanMessage(content="{}")], trace_id=None, model_name="fake")
+        agent._invoke_json(
+            Model("I'm sorry, I cannot help with that."),
+            agent.TaskPlan,
+            [SystemMessage(content="system"), HumanMessage(content="{}")],
+            trace_id=None,
+            model_name="fake",
+        )
     assert refused.value.code == "model_refused"
 
     with pytest.raises(agent.AgentError) as invalid:
-        agent._invoke_json(Model(json.dumps({"tasks": "not-a-list"})), agent.TaskPlan, [SystemMessage(content="system"), HumanMessage(content="{}")], trace_id=None, model_name="fake")
+        agent._invoke_json(
+            Model(json.dumps({"tasks": "not-a-list"})),
+            agent.TaskPlan,
+            [SystemMessage(content="system"), HumanMessage(content="{}")],
+            trace_id=None,
+            model_name="fake",
+        )
     assert invalid.value.code == "validation_error"

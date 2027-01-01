@@ -110,9 +110,15 @@ def _message_history(chat_id: str, before_id: int | None = None) -> list[dict[st
 
 def _save_message(chat_id: str, role: str, content: str, result: dict | None = None):
     with _connect_chat() as connection, connection.cursor() as cursor:
-        cursor.execute("INSERT INTO chat_messages (chat_id,role,content,result_json) VALUES (%s,%s,%s,%s) RETURNING id", (chat_id, role, content, Json(result) if result is not None else None))
+        cursor.execute(
+            "INSERT INTO chat_messages (chat_id,role,content,result_json) VALUES (%s,%s,%s,%s) RETURNING id",
+            (chat_id, role, content, Json(result) if result is not None else None),
+        )
         message_id = cursor.fetchone()[0]
-        cursor.execute("UPDATE chats SET title=CASE WHEN title='New analysis' AND %s='user' THEN left(%s,48) ELSE title END, updated_at=now() WHERE id=%s", (role, content, chat_id))
+        cursor.execute(
+            "UPDATE chats SET title=CASE WHEN title='New analysis' AND %s='user' THEN left(%s,48) ELSE title END, updated_at=now() WHERE id=%s",
+            (role, content, chat_id),
+        )
         return message_id
 
 
@@ -192,7 +198,17 @@ def _reconcile_stale_plans(chat_id: str):
             UPDATE chat_messages SET result_json = COALESCE(result_json, '{}'::jsonb) || %s::jsonb
             WHERE chat_id=%s AND role='assistant' AND result_json->>'status'='awaiting_approval'
             """,
-            (Json({"status": "stale", "decision": "stale", "error_code": STALE_PLAN, "error": "This plan is no longer active. Dismiss it or ask a new question."}), chat_id),
+            (
+                Json(
+                    {
+                        "status": "stale",
+                        "decision": "stale",
+                        "error_code": STALE_PLAN,
+                        "error": "This plan is no longer active. Dismiss it or ask a new question.",
+                    }
+                ),
+                chat_id,
+            ),
         )
 
 
@@ -246,9 +262,7 @@ async def lifespan(app: FastAPI):
     _init_chat_db()
     index_assets()
     with ExitStack() as stack:
-        checkpointer = stack.enter_context(
-            PostgresSaver.from_conn_string(settings.chat_database_url)
-        )
+        checkpointer = stack.enter_context(PostgresSaver.from_conn_string(settings.chat_database_url))
         checkpointer.setup()
         app.state.agent = build_agent(checkpointer)
         try:
@@ -257,7 +271,12 @@ async def lifespan(app: FastAPI):
             shutdown_tracing()
 
 
-app = FastAPI(title="Pharmacy Analytics", version="1.0.0", lifespan=lifespan)
+app = FastAPI(
+    title="AskRx",
+    description="Human-in-the-loop, governed Text-to-SQL analytics for pharmacy networks.",
+    version="1.0.0",
+    lifespan=lifespan,
+)
 
 
 @app.exception_handler(AgentError)
@@ -392,7 +411,10 @@ def get_chat(chat_id: str):
         _reconcile_stale_plans(chat_id)
     with _connect_chat() as connection, connection.cursor() as cursor:
         cursor.execute("SELECT id,role,content,result_json,created_at FROM chat_messages WHERE chat_id=%s ORDER BY id", (chat_id,))
-        messages = [{"id": mid, "role": role, "content": content, "result": result, "created_at": created.isoformat()} for mid, role, content, result, created in cursor.fetchall()]
+        messages = [
+            {"id": mid, "role": role, "content": content, "result": result, "created_at": created.isoformat()}
+            for mid, role, content, result, created in cursor.fetchall()
+        ]
     has_stale_plan = pending is None and any((message.get("result") or {}).get("status") == "stale" for message in messages)
     return {
         "id": chat_id,
@@ -493,7 +515,9 @@ def send_message(chat_id: str, request: ChatMessageRequest):
             logger.exception("Could not read checkpoint state for chat %s", chat_id)
             raise AgentError(EXECUTION_ERROR, "Could not load the chat state. Try again.", 503) from error
         if _has_pending(snapshot):
-            raise HTTPException(status_code=409, detail="The current plan is awaiting your approval. Approve, revise, cancel or dismiss it before asking a new question.")
+            raise HTTPException(
+                status_code=409, detail="The current plan is awaiting your approval. Approve, revise, cancel or dismiss it before asking a new question."
+            )
         model_name = request.model or settings.llm_model
         if model_name not in settings.groq_models:
             raise AgentError(VALIDATION_ERROR, f"Model {model_name} is not in the configured allowlist.", 422)
@@ -502,7 +526,9 @@ def send_message(chat_id: str, request: ChatMessageRequest):
         turn_id = str(uuid.uuid4())
         trace_id = trace_id_for(turn_id)
         try:
-            with trace_run(trace_id=trace_id, session_id=chat_id, question=content, turn_id=turn_id, model_name=model_name, metadata={"endpoint": "messages"}) as root:
+            with trace_run(
+                trace_id=trace_id, session_id=chat_id, question=content, turn_id=turn_id, model_name=model_name, metadata={"endpoint": "messages"}
+            ) as root:
                 blocked_message = detect_policy_request(content)
                 if blocked_message:
                     payload = _blocked_payload(turn_id, trace_id, blocked_message)
@@ -529,7 +555,18 @@ def send_message(chat_id: str, request: ChatMessageRequest):
                     _update_root(root, {"status": "awaiting_approval", "plan": payload.get("plan")})
                     return payload
                 payload = _complete(values, chat_id, turn_id, trace_id)
-                _update_root(root, {"status": payload.get("status"), "approval_status": payload.get("approval_status"), "answer": payload.get("answer", "")[:4000], "results": [{"task_id": item.get("task_id"), "status": item.get("status"), "row_count": len(item.get("rows", [])), "chart": item.get("chart")} for item in payload.get("results", [])]})
+                _update_root(
+                    root,
+                    {
+                        "status": payload.get("status"),
+                        "approval_status": payload.get("approval_status"),
+                        "answer": payload.get("answer", "")[:4000],
+                        "results": [
+                            {"task_id": item.get("task_id"), "status": item.get("status"), "row_count": len(item.get("rows", [])), "chart": item.get("chart")}
+                            for item in payload.get("results", [])
+                        ],
+                    },
+                )
                 return payload
         except HTTPException:
             _delete_message(current_id)
@@ -598,7 +635,20 @@ def plan_action(chat_id: str, request: PlanAction):
                     return payload
                 payload = _complete(updated, chat_id, turn_id, trace_id)
                 _log_policy_blocks(chat_id, payload.get("results") or [])
-                _update_root(root, {"status": payload.get("status"), "decision": request.action, "feedback": request.feedback or "", "approval_status": payload.get("approval_status"), "answer": payload.get("answer", "")[:4000], "results": [{"task_id": item.get("task_id"), "status": item.get("status"), "row_count": len(item.get("rows", [])), "chart": item.get("chart")} for item in payload.get("results", [])]})
+                _update_root(
+                    root,
+                    {
+                        "status": payload.get("status"),
+                        "decision": request.action,
+                        "feedback": request.feedback or "",
+                        "approval_status": payload.get("approval_status"),
+                        "answer": payload.get("answer", "")[:4000],
+                        "results": [
+                            {"task_id": item.get("task_id"), "status": item.get("status"), "row_count": len(item.get("rows", [])), "chart": item.get("chart")}
+                            for item in payload.get("results", [])
+                        ],
+                    },
+                )
                 return payload
         except HTTPException as error:
             _fail_pending_plan(chat_id, request.action, request.feedback, VALIDATION_ERROR, str(error.detail))
@@ -632,5 +682,7 @@ def unlock_chat(chat_id: str):
             logger.exception("Could not clear pending checkpoint for chat %s", chat_id)
         _dismiss_plan_messages(chat_id)
         if had_pending:
-            _log_audit_event(chat_id, "plan_dismissed", "Pending plan dismissed or chat unlocked.", {"plan_version": (snapshot.values or {}).get("plan_version")})
+            _log_audit_event(
+                chat_id, "plan_dismissed", "Pending plan dismissed or chat unlocked.", {"plan_version": (snapshot.values or {}).get("plan_version")}
+            )
     return get_chat(chat_id)
