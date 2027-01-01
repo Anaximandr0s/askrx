@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="AskRx shield mark">
+  <defs>
+    <linearGradient id="favicon-shield" x1="10" y1="5" x2="54" y2="60" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#356d4c"/>
+      <stop offset="1" stop-color="#244d36"/>
+    </linearGradient>
+  </defs>
+  <path d="M32 3.2 56 11.8v15.7c0 13.7-8.7 24.5-24 31.5C16.7 52 8 41.2 8 27.5V11.8L32 3.2Z" fill="url(#favicon-shield)"/>
+  <path d="M32 7.4 52.1 14.7v12.7c0 11.2-7 19.9-20.1 26.5C18.9 47.3 11.9 38.6 11.9 27.4V14.7L32 7.4Z" fill="none" stroke="#8ac39b" stroke-width="1.4" opacity=".75"/>
+  <text x="32" y="39.5" text-anchor="middle" font-family="'DejaVu Sans', Arial, Helvetica, sans-serif" font-size="22" font-weight="700" letter-spacing="-.5" fill="#f5f7f3">Rx</text>
+</svg>
