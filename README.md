@@ -23,8 +23,6 @@ Made by [Mohamed Doukkani](https://github.com/anaximandr0s) & [Ismail El Main](h
   <img src="docs/demo/demo.gif" alt="AskRx product tour screenshot walkthrough" width="960">
 </p>
 
-▶ [Full tour video (MP4)](https://github.com/Anaximandr0s/askrx/releases/download/v1.0.0/demo.mp4)
-
 
 ## What is AskRx?
 
