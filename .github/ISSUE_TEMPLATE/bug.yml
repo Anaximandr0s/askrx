@@ -1,0 +1,67 @@
+name: Bug report
+description: Report a reproducible problem in AskRx.
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting a bug. Remove API keys, patient data, and other sensitive information from logs and screenshots before submitting.
+  - type: textarea
+    id: summary
+    attributes:
+      label: Summary
+      description: What happened, and what did you expect instead?
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Steps to reproduce
+      description: Include the exact question, UI action, or API request when relevant.
+      placeholder: |
+        1. Start the stack with ...
+        2. Ask ...
+        3. Approve the plan ...
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - Streamlit UI
+        - FastAPI backend
+        - Agent or planning flow
+        - SQL guard or database
+        - Retrieval (Qdrant or Ollama)
+        - Tracing or observability
+        - Docker or setup
+        - Other
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Environment
+      description: OS, Docker version, browser, and model used.
+      placeholder: Ubuntu 24.04, Docker 27, Chrome 131, openai/gpt-oss-120b
+    validations:
+      required: false
+  - type: textarea
+    id: logs
+    attributes:
+      label: Relevant logs or screenshots
+      description: Paste redacted logs or attach screenshots. Never include secrets.
+      render: shell
+    validations:
+      required: false
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Checks
+      options:
+        - label: I searched existing issues before opening this report.
+          required: true
+        - label: I removed secrets and real personal data from this report.
+          required: true

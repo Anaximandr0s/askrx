@@ -1,0 +1,36 @@
+name: Integration
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "23 5 * * 1"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: integration-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  integration:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Start data services
+        run: docker compose up -d --build --wait postgres qdrant ollama
+      - name: Pull embedding model
+        run: docker compose exec -T ollama ollama pull qwen3-embedding:0.6b
+      - name: Seed database
+        run: docker compose --profile tools run --build --rm seed
+      - name: Start backend
+        run: docker compose up -d --build --wait backend
+      - name: Smoke check API
+        run: |
+          curl --fail --silent --show-error http://localhost:8000/health
+          curl --fail --silent --show-error http://localhost:8000/config
+          curl --fail --silent --show-error http://localhost:8000/overview
+      - name: Stop stack
+        if: always()
+        run: docker compose down -v

@@ -1,0 +1,46 @@
+name: Feature request
+description: Suggest a capability or improvement for AskRx.
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Describe the user problem first. AskRx is a governed analytics product, so safety and auditability matter as much as new features.
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem
+      description: What workflow is difficult or missing today?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed solution
+      description: Describe the behaviour you would like to see.
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered
+      description: What other approaches did you consider?
+    validations:
+      required: false
+  - type: textarea
+    id: safety
+    attributes:
+      label: Safety and governance impact
+      description: Does this change query permissions, data exposure, tracing, audit events, or the approval flow?
+    validations:
+      required: false
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Checks
+      options:
+        - label: I searched existing issues and the roadmap before opening this request.
+          required: true
+        - label: This request uses synthetic data examples only.
+          required: true
