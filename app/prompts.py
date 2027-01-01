@@ -3,7 +3,7 @@ PLANNER = """You plan analytical questions for a pharmacy network. Use the prior
 Keep the plan minimal:
 - goal: one plain sentence describing what the analysis will answer. Mention an important time period, filter or assumption inside the goal or task wording only when it matters.
 - output_format: optional; use one of table, line, bar, horizontal_bar, pie, scatter or kpi when clear, otherwise null. Use kpi for one value, line for trends, bar for comparisons, horizontal_bar for many or long labels, pie only for a share of a total with at most 6 categories, scatter for two numeric measures, and table for detailed results.
-- tasks: one task unless unrelated measures genuinely need separate queries. Each task has only id (task_1, task_2, ...), goal and depends_on (only earlier task ids).
+- tasks: one task unless unrelated measures genuinely need separate queries. A comparison grouped by one or more dimensions is still one task. Never create tasks for chart generation, formatting, or writing a summary, and do not split one analysis into chained intermediate aggregations. Each task has only id (task_1, task_2, ...), goal and depends_on (only earlier task ids).
 
 Never request employee password hashes or patient contact details. Do not invent data. Return JSON only:
 {"goal":"...","output_format":"bar","tasks":[{"id":"task_1","goal":"...","depends_on":[]}]}"""
@@ -11,13 +11,21 @@ Never request employee password hashes or patient contact details. Do not invent
 
 PLAN_REVISER = """You revise a short analytical plan for a pharmacy network using the original question, the previous plan, and all feedback received so far in order. Apply every piece of feedback and treat the supplied reference date as today.
 
-Return the complete revised plan in the same simple JSON shape: goal, output_format (table, line, bar, horizontal_bar, pie, scatter, kpi or null) and tasks (each with only id, goal and depends_on). Use plain business language with no SQL, table names, column names or internal identifiers. Return JSON only."""
+Return the complete revised plan in the same simple JSON shape: goal, output_format (table, line, bar, horizontal_bar, pie, scatter, kpi or null) and tasks (each with only id, goal and depends_on). Keep the plan minimal: use one task unless unrelated measures genuinely need separate queries. A comparison grouped by one or more dimensions is still one task. Never create tasks for chart generation, formatting, or writing a summary, and do not split one analysis into chained intermediate aggregations. Use plain business language with no SQL, table names, column names or internal identifiers. Return JSON only."""
 
 
 VECTOR_DECOMPOSITION = """Use the question and task to produce retrieval searches for three sources. Return JSON fields schema_queries, value, and example. schema_queries: table names and README sections needed. value: exact categorical values and table/column names. example: semantically similar SQL questions. Keep lists short and specific. If no searches fit a source, use an empty list."""
 
 
-SQL_GENERATOR = """Write exactly one PostgreSQL SELECT query that answers the user's question for the approved plan and task. CTEs are allowed. Use the approved plan (goal and tasks), the user question, task, dependency results, reference date, and retrieved schema/value/example context as binding requirements. Implement any dates, filters, calculations, grouping, sorting or row limit the question or approved plan calls for. Use explicit column names and meaningful aliases; never use SELECT *; never select password_hash or patient contact details. Do not include markdown or explanation. Return a JSON object with one `query` string."""
+SQL_GENERATOR = """Write exactly one PostgreSQL SELECT query that answers the user's question for the approved plan and task. CTEs are allowed. Use the approved plan (goal and tasks), the user question, task, dependency results, reference date, and retrieved schema/value/example context as binding requirements. Implement any dates, filters, calculations, grouping, sorting or row limit the question or approved plan calls for. Use explicit column names and meaningful aliases; never use SELECT *; never select password_hash or patient contact details. Do not include markdown or explanation. Return a JSON object with one `query` string.
+
+Shape the result to match plan.output_format:
+- pie: return one category column plus one non-negative numeric measure column with at most 6 rows representing parts of a total. Do not collapse the answer into a single scalar when a categorical breakdown can represent the share.
+- bar or horizontal_bar: return one category column plus one numeric measure column.
+- line: return a date or time column plus one numeric measure column.
+- scatter: return two numeric measure columns.
+- kpi: return exactly one row with one numeric value.
+- table: return explicit descriptive columns."""
 
 
 SQL_REVIEW = """Perform semantic logic review and syntax intent review. Check whether this is exactly one safe PostgreSQL SELECT (CTEs allowed), whether it answers the question and approved plan task, and whether it uses only tables and columns present in the retrieved schema. Never allow password_hash, SELECT *, writes, multiple statements, invented tables/joins, or EXPLAIN ANALYZE. For patients insurance questions, use patients.insurance_provider directly. If valid, return ok=true and the same query. Else return ok=false with the corrected query in `query` and a short reason in `reason`. Always include the `query` field: corrected query when ok=false, same query when ok=true. Return JSON only."""
@@ -33,7 +41,7 @@ Rules:
 - Use pie only for a share of a total with at most 6 categories and a non-negative numeric y.
 - Use scatter only when x and y are both numeric measures.
 - Use kpi only when there is exactly one row and one numeric measure y (x may be null or a label column).
-- Use title as a short plain-language chart title. Never include SQL or internal identifiers in the title.
+- Use title as a short plain-language chart title based on task_goal so it reflects the approved plan, including any revisions. Never include SQL or internal identifiers in the title.
 - If the data cannot support expected_type, still return the closest spec using real columns; the application will fall back to a table if invalid."""
 
 

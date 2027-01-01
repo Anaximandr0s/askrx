@@ -25,7 +25,6 @@ class SQLTaskState(TypedDict, total=False):
     question: str
     task: dict[str, Any]
     plan: dict[str, Any]
-    breakdown: list[str]
     turn_id: str
     conversation: list[dict[str, str]]
     model_name: str
@@ -34,15 +33,15 @@ class SQLTaskState(TypedDict, total=False):
     dependency_results: list[dict[str, Any]]
     context: str
     db_results: Annotated[list[str], operator.add]
-    retrieval_calls: int
     retry_count: int
     sql: str
     explain: list[str]
     error: str
+    error_code: str
     corrections: int
     retry: bool
     status: str
     columns: list[str]
     rows: list[dict[str, Any]]
+    truncated: bool
     execution_ms: float
-    result: dict[str, Any]

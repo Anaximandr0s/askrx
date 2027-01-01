@@ -47,17 +47,17 @@ class FakeModel:
         return FakeResponse("{}")
 
 
-def _setup(monkeypatch):
+def _setup(monkeypatch, truncated=False):
     fake = FakeModel()
     executions = []
 
     def fake_execute(sql):
         executions.append(sql)
-        return ["sale_count"], [{"sale_count": 42}]
+        return ["sale_count"], [{"sale_count": 42}], truncated
 
     monkeypatch.setattr(agent, "language_model", lambda name=None: fake)
     monkeypatch.setattr(agent, "explain_query", lambda sql: ["Aggregate"])
-    monkeypatch.setattr(agent, "execute_query", fake_execute)
+    monkeypatch.setattr(agent, "execute_query_result", fake_execute)
     monkeypatch.setattr(agent, "generate_vect_db_queries", lambda *args, **kwargs: {"schema": ["sales"], "value": ["sales"], "example": ["count sales"]})
     monkeypatch.setattr(agent, "retrieve_schema", lambda *args, **kwargs: ["SCHEMA sales"])
     monkeypatch.setattr(agent, "retrieve_values", lambda *args, **kwargs: [])
@@ -104,9 +104,26 @@ def test_approve_plan_runs_sql_and_returns_result(monkeypatch):
     assert len(completed) == 1
     assert completed[0]["rows"] == [{"sale_count": 42}]
     assert completed[0]["chart"] == {"type": "table"}
+    assert completed[0]["explain_summary"] == "Aggregates rows."
+    assert completed[0]["guardrails"] == {
+        "read_only": True,
+        "timeout_seconds": agent.settings.query_timeout_seconds,
+        "row_limit": agent.settings.query_row_limit,
+        "truncated": False,
+    }
 
     generator_payloads = [payload for system, payload in fake.calls if system == SQL_GENERATOR]
     assert generator_payloads and generator_payloads[0]["plan"]["goal"] == "Count sales"
+
+
+def test_truncated_guardrail_uses_execution_signal(monkeypatch):
+    graph, _, _ = _setup(monkeypatch, truncated=True)
+    config = {"configurable": {"thread_id": "chat-truncated"}}
+    _start(graph, config)
+    graph.invoke(Command(resume={"action": "approve", "feedback": ""}), config=config)
+    values = graph.get_state(config).values
+    completed = [result for result in values["results"] if result.get("turn_id") == "turn-1"]
+    assert completed[0]["guardrails"]["truncated"] is True
 
 
 def test_multiple_feedback_rounds_then_approve(monkeypatch):
@@ -191,3 +208,22 @@ def test_invoke_json_retries_empty_and_malformed_responses(monkeypatch):
     assert plan.goal == "Retried plan"
     assert len(calls) == 3
     assert "Return only the JSON object" in str(calls[1][-1].content)
+
+
+def test_invoke_json_surfaces_refusal_and_validation_errors(monkeypatch):
+    class Model:
+        def __init__(self, content):
+            self.content = content
+
+        def invoke(self, messages, config=None, **kwargs):
+            return FakeResponse(self.content)
+
+    monkeypatch.setattr(agent, "invoke_model", lambda model, messages, **kwargs: model.invoke(messages))
+
+    with pytest.raises(agent.AgentError) as refused:
+        agent._invoke_json(Model("I'm sorry, I cannot help with that."), agent.TaskPlan, [SystemMessage(content="system"), HumanMessage(content="{}")], trace_id=None, model_name="fake")
+    assert refused.value.code == "model_refused"
+
+    with pytest.raises(agent.AgentError) as invalid:
+        agent._invoke_json(Model(json.dumps({"tasks": "not-a-list"})), agent.TaskPlan, [SystemMessage(content="system"), HumanMessage(content="{}")], trace_id=None, model_name="fake")
+    assert invalid.value.code == "validation_error"

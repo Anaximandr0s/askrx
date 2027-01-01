@@ -6,6 +6,7 @@ from contextlib import contextmanager
 from typing import Any
 
 from app.config import settings
+from app.errors import AgentError, classify_llm_error
 
 try:
     from langfuse import Langfuse, propagate_attributes
@@ -17,6 +18,7 @@ _SENSITIVE_COLUMN = re.compile(r"(password|passwd|hash|secret|token|email|phone|
 _SECRET_PATTERNS = (
     (re.compile(r"(postgres(?:ql)?://[^:\s/]+:)[^@\s/]+(@)", re.I), r"\1***\2"),
     (re.compile(r"\b(gsk_|pk-lf-|sk-lf-)[A-Za-z0-9_\-]+"), r"\1***"),
+    (re.compile(r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b"), "***@***"),
 )
 _client = None
 _client_checked = False
@@ -166,7 +168,11 @@ def observation(name: str, *, as_type: str = "span", input: Any = None, output: 
         span = _NullSpan()
     try:
         yield span
-    except BaseException:
+    except BaseException as error:
+        try:
+            span.update(level="ERROR", status_message=str(error)[:500])
+        except Exception:
+            pass
         if manager is not None:
             try:
                 manager.__exit__(*sys.exc_info())
@@ -210,7 +216,11 @@ def trace_run(*, trace_id: str, session_id: str, question: str, turn_id: str, mo
             propagated = None
     try:
         yield span
-    except BaseException:
+    except BaseException as error:
+        try:
+            span.update(level="ERROR", status_message=str(error)[:500])
+        except Exception:
+            pass
         if propagated is not None:
             try:
                 propagated.__exit__(*sys.exc_info())
@@ -235,16 +245,27 @@ def trace_run(*, trace_id: str, session_id: str, question: str, turn_id: str, mo
                 pass
 
 
+def _invoke(model, messages, config=None):
+    try:
+        if config is not None:
+            return model.invoke(messages, config=config)
+        return model.invoke(messages)
+    except AgentError:
+        raise
+    except Exception as error:
+        raise classify_llm_error(error) from error
+
+
 def invoke_model(model, messages, *, trace_id: str | None = None, model_name: str | None = None, trace_name: str = "llm_call"):
     callbacks = langchain_callbacks(trace_id)
     if callbacks:
-        return model.invoke(messages, config={"callbacks": callbacks})
+        return _invoke(model, messages, config={"callbacks": callbacks})
     if get_client() is None:
-        return model.invoke(messages)
+        return _invoke(model, messages)
     started = time.perf_counter()
     prompt = [{"role": getattr(message, "type", type(message).__name__), "content": getattr(message, "content", str(message))} for message in messages]
     with observation(trace_name, as_type="generation", input={"messages": prompt}, model=model_name, model_parameters={"temperature": settings.llm_temperature}, trace_id=trace_id) as span:
-        response = model.invoke(messages)
+        response = _invoke(model, messages)
         latency_ms = round((time.perf_counter() - started) * 1000, 2)
         usage = getattr(response, "usage_metadata", None) or {}
         usage_details = {}

@@ -1,16 +1,28 @@
 import os
 from dataclasses import dataclass
+
 from dotenv import load_dotenv
 
 load_dotenv()
+
+
+def _configured_models() -> tuple[str, ...]:
+    default_model = os.getenv("LLM_MODEL", "openai/gpt-oss-120b")
+    raw = os.getenv("GROQ_MODELS", "")
+    models = [model.strip() for model in raw.split(",") if model.strip()]
+    if default_model not in models:
+        models.insert(0, default_model)
+    return tuple(dict.fromkeys(models))
 
 
 @dataclass(frozen=True)
 class Settings:
     llm_provider: str = os.getenv("LLM_PROVIDER", "groq")
     llm_model: str = os.getenv("LLM_MODEL", "openai/gpt-oss-120b")
+    groq_models: tuple[str, ...] = _configured_models()
     llm_api_key: str = os.getenv("GROQ_API_KEY", "")
     llm_temperature: float = float(os.getenv("LLM_TEMPERATURE", "0"))
+    llm_timeout_seconds: float = float(os.getenv("LLM_TIMEOUT_SECONDS", "60"))
     embedding_model: str = os.getenv("EMBEDDING_MODEL", "qwen3-embedding:0.6b")
     ollama_base_url: str = os.getenv("OLLAMA_BASE_URL", "http://localhost:11434")
     qdrant_url: str = os.getenv("QDRANT_URL", "http://localhost:6333")

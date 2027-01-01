@@ -57,7 +57,7 @@ def test_validate_chart_spec_rejects_mismatches_and_invalid_data():
 def test_select_chart_falls_back_to_table_on_invalid_spec(monkeypatch):
     columns = ["provider", "patients"]
     rows = [{"provider": "CNSS", "patients": 100}, {"provider": "CNOPS", "patients": 50}]
-    task = {"id": "task_1", "goal": "Compare patients by provider", "kpis": ["Patients"], "output_format": "bar"}
+    task = {"id": "task_1", "goal": "Compare patients by provider", "output_format": "bar"}
     monkeypatch.setattr(charts, "invoke_model", lambda *args, **kwargs: SimpleNamespace(content=json.dumps({"type": "bar", "x": "missing", "y": "patients", "series": None, "title": "Bad"})))
     assert charts.select_chart(object(), trace_id=None, model_name="fake", question="Compare patients", task=task, plan={}, columns=columns, rows=rows) == {"type": "table"}
 

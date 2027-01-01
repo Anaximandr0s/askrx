@@ -1,3 +1,4 @@
+import html
 import os
 
 import altair as alt
@@ -5,9 +6,17 @@ import pandas as pd
 import requests
 import streamlit as st
 
+from app.reporting import (
+    build_audit_markdown,
+    build_report_json_text,
+    build_report_markdown,
+    plan_diff,
+    trace_url,
+)
+
 API_URL = os.getenv("BACKEND_URL", "http://localhost:8000").rstrip("/")
 # shortcut: fixed request timeout; raise it if a slow model needs longer multi-task runs.
-TIMEOUT = 180
+TIMEOUT = int(os.getenv("REQUEST_TIMEOUT_SECONDS", "300"))
 VIEW_LABELS = {
     "table": "Table",
     "line": "Line",
@@ -17,13 +26,88 @@ VIEW_LABELS = {
     "scatter": "Scatter",
     "kpi": "KPI card",
 }
+CURATED_TEMPLATES = {
+    "Sales": [
+        "Which respiratory medicines sold most last winter?",
+        "Compare monthly sales by branch in 2025",
+        "What was total sales revenue by month?",
+    ],
+    "Inventory": [
+        "Show stock expiring in the next 90 days",
+        "Which medicines are below reorder level?",
+        "Which branches have the most active inventory?",
+    ],
+    "Prescriptions": [
+        "How many prescriptions are in each status?",
+        "Compare prescription and over-the-counter revenue.",
+    ],
+    "Insurance": [
+        "What share of sales was covered by insurance last quarter?",
+        "How much was paid by insurance?",
+    ],
+    "Returns": [
+        "What is the monthly return rate by sale count?",
+        "Which medicines are returned most often?",
+    ],
+}
+ERROR_COPY = {
+    "policy_blocked": (
+        "Compliance Guard",
+        "This request was stopped before any restricted data could be accessed.",
+        "warning",
+        False,
+    ),
+    "rate_limited": (
+        "Rate limited",
+        "The language model is receiving too many requests. Wait a moment and try again.",
+        "warning",
+        True,
+    ),
+    "model_refused": (
+        "Model refused",
+        "The language model declined to produce a plan for this request. Try rephrasing the question.",
+        "info",
+        False,
+    ),
+    "validation_error": (
+        "Invalid model response",
+        "The model returned data that could not be validated. Retry, or rephrase the question if it repeats.",
+        "warning",
+        True,
+    ),
+    "execution_error": (
+        "Analysis failed",
+        "The analysis could not be completed. Review the query details, then retry the question.",
+        "error",
+        True,
+    ),
+    "network_error": (
+        "Service unavailable",
+        "The analytics service could not be reached or timed out. Check connectivity, then retry.",
+        "error",
+        True,
+    ),
+    "stale_plan": (
+        "Stale plan",
+        "This plan is no longer active. Unlock the chat before asking another question.",
+        "warning",
+        False,
+    ),
+}
+RETRYABLE_TASK_ERRORS = {"rate_limited", "validation_error", "execution_error", "network_error"}
 
-st.set_page_config(page_title="Dispensary Ledger", page_icon="✚", layout="wide", initial_sidebar_state="expanded")
+
+class ApiError(RuntimeError):
+    def __init__(self, code: str, message: str, status_code: int | None = None):
+        super().__init__(message)
+        self.code = code
+        self.message = message
+        self.status_code = status_code
 
 
-def apply_theme(theme: str):
+def theme_tokens(theme: str) -> dict:
     dark = theme == "Dark"
-    tokens = {
+    return {
         "bg": "#17221d" if dark else "#f5f7f3",
         "surface": "#202e27" if dark else "#ffffff",
         "surface_alt": "#293931" if dark else "#eaf0e9",
@@ -33,17 +117,36 @@ def apply_theme(theme: str):
         "accent": "#8ac39b" if dark else "#356d4c",
         "accent_text": "#14251b" if dark else "#ffffff",
         "warning": "#e6c47c" if dark else "#80631c",
+        "guard_bg": "rgba(138, 195, 155, 0.12)" if dark else "rgba(53, 109, 76, 0.08)",
+        "chart_colors": (
+            ["#8ac39b", "#b1ce83", "#e6c47c", "#8bb3dd", "#d3a0bd", "#b8c0a7", "#e6a08c", "#7fc9c4"]
+            if dark
+            else ["#356d4c", "#7c9a5a", "#c08a3e", "#547aa5", "#9b5d77", "#6b705c", "#b5654f", "#3f8f8a"]
+        ),
     }
-    st.markdown(f"""
+
+
+def apply_theme(theme: str, presentation_mode: bool = False):
+    tokens = theme_tokens(theme)
+    max_width = "1380px" if presentation_mode else "930px"
+    presentation_css = (
+        """
+    [data-testid="stSidebar"], [data-testid="stSidebarCollapsedControl"], [data-testid="collapsedControl"] { display:none !important; }
+        """
+        if presentation_mode
+        else ""
+    )
+    st.markdown(
+        f"""
     <style>
     @import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap');
-    :root {{ --ledger-bg:{tokens['bg']}; --ledger-surface:{tokens['surface']}; --ledger-alt:{tokens['surface_alt']}; --ledger-text:{tokens['text']}; --ledger-muted:{tokens['muted']}; --ledger-border:{tokens['border']}; --ledger-accent:{tokens['accent']}; --ledger-accent-text:{tokens['accent_text']}; --ledger-warning:{tokens['warning']}; }}
+    :root {{ --ledger-bg:{tokens['bg']}; --ledger-surface:{tokens['surface']}; --ledger-alt:{tokens['surface_alt']}; --ledger-text:{tokens['text']}; --ledger-muted:{tokens['muted']}; --ledger-border:{tokens['border']}; --ledger-accent:{tokens['accent']}; --ledger-accent-text:{tokens['accent_text']}; --ledger-warning:{tokens['warning']}; --ledger-guard-bg:{tokens['guard_bg']}; }}
     html, body, [class*="css"] {{ font-family:'DM Sans', sans-serif; }}
     .stApp {{ background:var(--ledger-bg); color:var(--ledger-text); }}
     [data-testid="stHeader"] {{ background:transparent; }}
     [data-testid="stSidebar"] {{ background:var(--ledger-surface); border-right:1px solid var(--ledger-border); }}
     [data-testid="stSidebar"] > div {{ padding-top:1.4rem; }}
-    .block-container {{ max-width:930px; padding-top:2.2rem; padding-bottom:5rem; }}
+    .block-container {{ max-width:{max_width}; padding-top:2.2rem; padding-bottom:5rem; }}
     h1,h2,h3,p,label {{ color:var(--ledger-text); }}
     h1 {{ letter-spacing:-.045em; font-weight:600; }}
     [data-testid="stChatMessage"] {{ background:var(--ledger-surface); border:1px solid var(--ledger-border); border-radius:12px; padding:1rem 1.15rem; }}
@@ -54,19 +157,54 @@ def apply_theme(theme: str):
     input, textarea {{ color:var(--ledger-text); background:var(--ledger-surface); border-color:var(--ledger-border); }}
     [data-testid="stDataFrame"] {{ border:1px solid var(--ledger-border); border-radius:8px; overflow:hidden; }}
     [data-testid="stExpander"] {{ border:1px solid var(--ledger-border); border-radius:8px; background:var(--ledger-surface); }}
-    .stButton > button {{ border-radius:7px; border-color:var(--ledger-border); color:var(--ledger-text); background:var(--ledger-surface); min-height:2.4rem; }}
-    .stButton > button:hover {{ border-color:var(--ledger-accent); color:var(--ledger-accent); }}
-    .stButton > button:focus-visible, textarea:focus-visible, input:focus-visible {{ outline:3px solid var(--ledger-accent); outline-offset:2px; }}
+    .stButton > button, .stDownloadButton > button {{ border-radius:7px; border-color:var(--ledger-border); color:var(--ledger-text); background:var(--ledger-surface); min-height:2.4rem; }}
+    .stButton > button:hover, .stDownloadButton > button:hover {{ border-color:var(--ledger-accent); color:var(--ledger-accent); }}
+    .stButton > button:focus-visible, .stDownloadButton > button:focus-visible, textarea:focus-visible, input:focus-visible {{ outline:3px solid var(--ledger-accent); outline-offset:2px; }}
     .ledger-brand {{ font-size:1.05rem; font-weight:700; letter-spacing:-.025em; margin:0 0 .2rem; }}
     .ledger-kicker {{ font-size:.72rem; color:var(--ledger-muted); margin:0 0 1.5rem; }}
     .ledger-rule {{ height:1px; background:var(--ledger-border); margin:1.1rem 0; }}
-    .ledger-empty {{ padding:3.6rem 0 2rem; max-width:620px; }}
+    .ledger-empty {{ padding:2.4rem 0 1.2rem; max-width:620px; }}
     .ledger-empty p {{ color:var(--ledger-muted); font-size:1.05rem; line-height:1.65; }}
     .ledger-caption {{ color:var(--ledger-muted); font-size:.82rem; }}
+    .guard-card {{ background:var(--ledger-guard-bg); border:1px solid var(--ledger-accent); border-left:4px solid var(--ledger-accent); border-radius:8px; padding:1rem; margin:1rem 0; color:var(--ledger-text); }}
+    .guard-card strong {{ color:var(--ledger-text); font-size:1.05rem; font-weight:600; }}
+    .guard-card p {{ color:var(--ledger-text); margin:.45rem 0; font-size:.95rem; line-height:1.5; }}
+    .guard-card details {{ margin-top:.65rem; }}
+    .guard-card summary {{ cursor:pointer; color:var(--ledger-accent); font-weight:500; font-size:.9rem; }}
+    .guard-card pre {{ background:var(--ledger-alt); border:1px solid var(--ledger-border); color:var(--ledger-text); padding:.75rem; border-radius:6px; font-size:.8rem; margin-top:.5rem; overflow-x:auto; white-space:pre-wrap; }}
+    .guard-badges {{ margin:.2rem 0 .7rem; }}
+    .guard-badge {{ display:inline-block; padding:.16rem .55rem; margin:0 .35rem .35rem 0; border:1px solid var(--ledger-border); background:var(--ledger-alt); color:var(--ledger-text); border-radius:999px; font-size:.78rem; }}
+    .guard-badge.warn {{ border-color:var(--ledger-warning); color:var(--ledger-warning); }}
     code, pre {{ font-family:'IBM Plex Mono',monospace !important; }}
+    {presentation_css}
     @media (max-width:640px) {{ .block-container {{ padding:1.2rem 1rem 5rem; }} .ledger-empty {{ padding:2rem 0 1rem; }} }}
     </style>
-    """, unsafe_allow_html=True)
+    """,
+        unsafe_allow_html=True,
+    )
+
+
+def init_state():
+    defaults = {
+        "chat_id": None,
+        "chat_title": "",
+        "messages": [],
+        "pending_plan": None,
+        "has_stale_plan": False,
+        "audit_events": [],
+        "theme": "Light",
+        "presentation_mode": False,
+        "query_settings": None,
+        "models_cache": None,
+        "models_source": "",
+        "models_error": "",
+        "last_error": None,
+        "suggested": None,
+        "suggested_model": None,
+    }
+    for key, value in defaults.items():
+        if key not in st.session_state:
+            st.session_state[key] = value
 
 
 def api_get(path):
@@ -77,20 +215,218 @@ def api_post(path, payload):
     return requests.post(f"{API_URL}{path}", json=payload, timeout=TIMEOUT)
 
 
-def error_detail(response):
+def api_patch(path, payload):
+    return requests.patch(f"{API_URL}{path}", json=payload, timeout=TIMEOUT)
+
+
+def api_delete(path):
+    return requests.delete(f"{API_URL}{path}", timeout=TIMEOUT)
+
+
+def error_info(response):
     try:
         payload = response.json()
         if isinstance(payload, dict):
-            return str(payload.get("detail", response.text))
+            error = payload.get("error") if isinstance(payload.get("error"), dict) else {}
+            code = payload.get("error_code") or error.get("code") or ""
+            message = error.get("message") or payload.get("detail") or response.text
+            return str(code), str(message)
     except Exception:
         pass
-    return response.text or f"HTTP {response.status_code}"
+    return "", response.text or f"HTTP {response.status_code}"
+
+
+def error_detail(response):
+    _, message = error_info(response)
+    return message
+
+
+def response_or_raise(response):
+    if response.status_code >= 400:
+        code, message = error_info(response)
+        if not code:
+            if response.status_code == 409:
+                code = "stale_plan"
+            elif response.status_code == 429:
+                code = "rate_limited"
+            elif response.status_code >= 500:
+                code = "network_error"
+            else:
+                code = "validation_error"
+        raise ApiError(code, message, response.status_code)
+    return response
+
+
+def set_error(code, message, **extra):
+    st.session_state.last_error = {"code": code or "execution_error", "message": message or "", **extra}
+
+
+def clear_chat_state():
+    st.session_state.chat_id = None
+    st.session_state.chat_title = ""
+    st.session_state.messages = []
+    st.session_state.pending_plan = None
+    st.session_state.has_stale_plan = False
+    st.session_state.audit_events = []
+    st.session_state.last_error = None
 
 
 def load_chat(chat_id):
-    response = api_get(f"/chats/{chat_id}")
-    response.raise_for_status()
-    return response.json()
+    return response_or_raise(api_get(f"/chats/{chat_id}")).json()
+
+
+def sync_chat(chat_id):
+    loaded = load_chat(chat_id)
+    st.session_state.chat_id = chat_id
+    st.session_state.chat_title = loaded.get("title") or ""
+    st.session_state.messages = loaded.get("messages") or []
+    st.session_state.pending_plan = loaded.get("pending_plan")
+    st.session_state.has_stale_plan = bool(loaded.get("has_stale_plan"))
+    st.session_state.audit_events = loaded.get("audit_events") or []
+    return loaded
+
+
+def open_chat(chat_id):
+    try:
+        with st.spinner("Loading chat…"):
+            sync_chat(chat_id)
+        st.session_state.last_error = None
+    except requests.RequestException as error:
+        set_error("network_error", f"Could not load the chat: {error}", kind="load")
+    except ApiError as error:
+        set_error(error.code, error.message, kind="load")
+    st.rerun()
+
+
+def unlock_chat():
+    chat_id = st.session_state.get("chat_id")
+    if not chat_id:
+        st.session_state.pending_plan = None
+        st.session_state.last_error = None
+        st.rerun()
+    try:
+        with st.spinner("Unlocking chat…"):
+            response_or_raise(api_post(f"/chats/{chat_id}/unlock", {}))
+            sync_chat(chat_id)
+        st.session_state.last_error = None
+    except requests.RequestException as error:
+        set_error("network_error", f"Could not unlock the chat: {error}", kind="unlock")
+    except ApiError as error:
+        set_error(error.code, error.message, kind="unlock")
+    st.rerun()
+
+
+def send_question(content, model):
+    st.session_state.last_error = None
+    try:
+        with st.spinner("Preparing the analysis plan…"):
+            if st.session_state.chat_id is None:
+                response = response_or_raise(api_post("/chats", {"title": content[:48] or "New analysis"}))
+                st.session_state.chat_id = response.json()["id"]
+            response_or_raise(
+                api_post(
+                    f"/chats/{st.session_state.chat_id}/messages",
+                    {"content": content, "model": model},
+                )
+            )
+            sync_chat(st.session_state.chat_id)
+    except requests.RequestException as error:
+        set_error("network_error", f"Could not reach the analytics service: {error}", kind="question", content=content, model=model)
+    except ApiError as error:
+        set_error(error.code, error.message, kind="question", content=content, model=model)
+    except Exception as error:
+        set_error("execution_error", str(error), kind="question", content=content, model=model)
+    st.rerun()
+
+
+def handle_plan_action(message_id, action, feedback):
+    chat_id = st.session_state.get("chat_id")
+    if not chat_id:
+        return
+    try:
+        with st.spinner("Running the approved analysis…" if action == "approve" else "Updating the plan…"):
+            response_or_raise(api_post(f"/chats/{chat_id}/plan", {"action": action, "feedback": feedback}))
+            sync_chat(chat_id)
+        st.session_state.last_error = None
+    except requests.RequestException as error:
+        set_error(
+            "network_error",
+            f"Could not update the plan: {error}",
+            kind="plan",
+            message_id=message_id,
+            action=action,
+            feedback=feedback,
+        )
+    except ApiError as error:
+        try:
+            sync_chat(chat_id)
+        except Exception:
+            pass
+        set_error(
+            error.code,
+            error.message,
+            kind="plan",
+            message_id=message_id,
+            action=action,
+            feedback=feedback,
+            status_code=error.status_code,
+        )
+    except Exception as error:
+        set_error(
+            "execution_error",
+            str(error),
+            kind="plan",
+            message_id=message_id,
+            action=action,
+            feedback=feedback,
+        )
+    st.rerun()
+
+
+def rename_chat_request(chat_id, title):
+    title = (title or "").strip()
+    if not title:
+        set_error("validation_error", "Enter a chat name before saving.", kind="chat")
+        st.rerun()
+    try:
+        response = response_or_raise(api_patch(f"/chats/{chat_id}", {"title": title}))
+        if chat_id == st.session_state.get("chat_id"):
+            st.session_state.chat_title = response.json().get("title", title)
+        st.session_state.last_error = None
+    except requests.RequestException as error:
+        set_error("network_error", f"Could not rename the chat: {error}", kind="chat")
+    except ApiError as error:
+        set_error(error.code, error.message, kind="chat")
+    st.rerun()
+
+
+def delete_chat_request(chat_id):
+    try:
+        with st.spinner("Deleting chat…"):
+            response_or_raise(api_delete(f"/chats/{chat_id}"))
+            if chat_id == st.session_state.get("chat_id"):
+                clear_chat_state()
+        st.session_state.last_error = None
+    except requests.RequestException as error:
+        set_error("network_error", f"Could not delete the chat: {error}", kind="chat")
+    except ApiError as error:
+        set_error(error.code, error.message, kind="chat")
+    st.rerun()
+
+
+def retry_last_error():
+    error = st.session_state.get("last_error") or {}
+    kind = error.get("kind")
+    if kind == "question":
+        st.session_state.suggested = error.get("content")
+        st.session_state.suggested_model = error.get("model")
+        st.session_state.last_error = None
+        st.rerun()
+    if kind == "plan":
+        st.session_state.last_error = None
+        handle_plan_action(error.get("message_id"), error.get("action"), error.get("feedback") or "")
+    st.session_state.last_error = None
+    st.rerun()
 
 
 def _format_value(value):
@@ -181,15 +517,15 @@ def render_visualization(task, chart_type, chart, chart_limit):
     if columns:
         frame = frame.reindex(columns=columns)
     if chart_type == "table":
-        st.dataframe(frame, use_container_width=True, hide_index=True)
+        st.dataframe(frame, width="stretch", hide_index=True)
         return
     if frame.empty:
-        st.caption("The query completed with no matching rows.")
+        st.info("The query completed with no matching rows.")
         return
     x, y, series = _auto_axes(frame, chart_type, chart)
     if not y or (chart_type != "kpi" and not x):
         st.info("This view needs at least one numeric column and a category or date column. Showing the table instead.")
-        st.dataframe(frame, use_container_width=True, hide_index=True)
+        st.dataframe(frame, width="stretch", hide_index=True)
         return
     title = chart.get("title") if isinstance(chart, dict) and chart.get("type") == chart_type and chart.get("title") else (y if chart_type == "kpi" else f"{y} by {x}")
     if chart_type == "kpi":
@@ -225,281 +561,476 @@ def render_visualization(task, chart_type, chart, chart_limit):
         st.caption(f"{dropped:,} row(s) with empty or non-numeric values are omitted from the chart.")
     if source.empty:
         st.info("No plottable rows remain for this view. Showing the table instead.")
-        st.dataframe(frame, use_container_width=True, hide_index=True)
+        st.dataframe(frame, width="stretch", hide_index=True)
         return
+    tokens = theme_tokens(st.session_state.get("theme", "Light"))
+    presentation = bool(st.session_state.get("presentation_mode"))
+    chart_height = 520 if presentation else 360
     tooltip = _tooltip_columns(x, y, series)
+    color_scale = alt.Scale(range=tokens["chart_colors"])
     base = alt.Chart(source)
     if chart_type == "line":
         x_type = "temporal" if pd.api.types.is_datetime64_any_dtype(source[x]) else "nominal"
-        encoded = base.mark_line(point=True).encode(x=alt.X(field=x, type=x_type, title=x), y=alt.Y(field=y, type="quantitative", title=y), tooltip=tooltip)
+        encoded = base.mark_line(point=True).encode(
+            x=alt.X(field=x, type=x_type, title=x),
+            y=alt.Y(field=y, type="quantitative", title=y),
+            tooltip=tooltip,
+            color=alt.Color(field=series, type="nominal", title=series, scale=color_scale) if series else alt.value(tokens["accent"]),
+        )
     elif chart_type == "bar":
-        encoded = base.mark_bar().encode(x=alt.X(field=x, type="nominal", title=x, sort=None), y=alt.Y(field=y, type="quantitative", title=y), tooltip=tooltip)
+        encoded = base.mark_bar().encode(
+            x=alt.X(field=x, type="nominal", title=x, sort=None),
+            y=alt.Y(field=y, type="quantitative", title=y),
+            tooltip=tooltip,
+            color=alt.Color(field=series, type="nominal", title=series, scale=color_scale) if series else alt.value(tokens["accent"]),
+        )
     elif chart_type == "horizontal_bar":
-        encoded = base.mark_bar().encode(y=alt.Y(field=x, type="nominal", title=x, sort=None), x=alt.X(field=y, type="quantitative", title=y), tooltip=tooltip)
+        encoded = base.mark_bar().encode(
+            y=alt.Y(field=x, type="nominal", title=x, sort=None),
+            x=alt.X(field=y, type="quantitative", title=y),
+            tooltip=tooltip,
+            color=alt.Color(field=series, type="nominal", title=series, scale=color_scale) if series else alt.value(tokens["accent"]),
+        )
     elif chart_type == "pie":
-        encoded = base.mark_arc(innerRadius=45).encode(theta=alt.Theta(field=y, type="quantitative"), color=alt.Color(field=x, type="nominal", title=x), tooltip=tooltip)
+        encoded = base.mark_arc(innerRadius=45).encode(
+            theta=alt.Theta(field=y, type="quantitative"),
+            color=alt.Color(field=x, type="nominal", title=x, scale=color_scale),
+            tooltip=tooltip,
+        )
     else:
-        encoded = base.mark_point(size=70, filled=True).encode(x=alt.X(field=x, type="quantitative", title=x), y=alt.Y(field=y, type="quantitative", title=y), tooltip=tooltip)
-    if series and chart_type != "pie":
-        encoded = encoded.encode(color=alt.Color(field=series, type="nominal", title=series))
-    st.altair_chart(encoded.properties(title=alt.TitleParams(text=title, anchor="start"), height=360), use_container_width=True)
+        encoded = base.mark_point(size=70, filled=True).encode(
+            x=alt.X(field=x, type="quantitative", title=x),
+            y=alt.Y(field=y, type="quantitative", title=y),
+            tooltip=tooltip,
+            color=alt.Color(field=series, type="nominal", title=series, scale=color_scale) if series else alt.value(tokens["accent"]),
+        )
+    chart_obj = (
+        encoded.properties(title=alt.TitleParams(text=title, anchor="start"), height=chart_height, background=tokens["surface"])
+        .configure_axis(labelColor=tokens["text"], titleColor=tokens["text"], gridColor=tokens["border"], domainColor=tokens["border"], tickColor=tokens["border"])
+        .configure_legend(labelColor=tokens["text"], titleColor=tokens["text"])
+        .configure_title(color=tokens["text"])
+        .configure_view(strokeWidth=0)
+    )
+    st.altair_chart(chart_obj, width="stretch")
 
 
-def render_result(result, message_id="0"):
-    plan = result.get("plan") or {}
-    if plan.get("breakdown"):
-        st.caption(" · ".join(plan["breakdown"]))
-    tasks = result.get("results", [])
+def render_compliance_guard(message):
+    safe_message = html.escape(str(message or "The query was blocked by the compliance policy."))
+    st.markdown(
+        f"""
+    <div class="guard-card">
+        <strong>Compliance Guard Activated</strong>
+        <p>The system intercepted and blocked a query that attempted to access restricted data, such as credentials, patient contact details, or a forbidden projection.</p>
+        <p><em>No restricted data was returned. This is a built-in safety control.</em></p>
+        <details>
+            <summary>View blocked query details</summary>
+            <pre>{safe_message}</pre>
+        </details>
+    </div>
+    """,
+        unsafe_allow_html=True,
+    )
+
+
+def render_error_message(code, detail=""):
+    title, guidance, level, retryable = ERROR_COPY.get(code, ERROR_COPY["execution_error"])
+    if code == "policy_blocked":
+        render_compliance_guard(detail)
+        return retryable
+    text = f"**{title}.** {guidance}"
+    if detail:
+        text += f"\n\n{detail}"
+    if level == "warning":
+        st.warning(text)
+    elif level == "info":
+        st.info(text)
+    else:
+        st.error(text)
+    return retryable
+
+
+def render_last_error():
+    error = st.session_state.get("last_error")
+    if not error:
+        return
+    code = error.get("code") or "execution_error"
+    detail = error.get("message") or ""
+    retryable = render_error_message(code, detail)
+    actions = []
+    if retryable and error.get("kind") in ("question", "plan"):
+        actions.append(("Retry", "retry"))
+    if error.get("kind") in ("plan", "unlock") or code == "stale_plan" or st.session_state.get("pending_plan"):
+        actions.append(("Unlock chat", "unlock"))
+    actions.append(("Dismiss", "dismiss"))
+    cols = st.columns(len(actions))
+    for col, (label, action) in zip(cols, actions):
+        with col:
+            if st.button(label, key=f"last-error-{action}-{code}", width="stretch"):
+                if action == "retry":
+                    retry_last_error()
+                elif action == "unlock":
+                    unlock_chat()
+                else:
+                    st.session_state.last_error = None
+                    st.rerun()
+
+
+def render_guardrail_badges(task):
+    guardrails = task.get("guardrails") or {}
+    read_only = guardrails.get("read_only", True)
+    timeout = guardrails.get("timeout_seconds", st.session_state.get("query_settings", {}) and st.session_state.query_settings.get("query_timeout_seconds"))
+    row_limit = guardrails.get("row_limit", st.session_state.get("query_settings", {}) and st.session_state.query_settings.get("query_row_limit"))
+    badges = [("Read-only" if read_only else "Write access not confirmed", False)]
+    if timeout is not None:
+        badges.append((f"{timeout}s timeout", False))
+    if row_limit is not None:
+        badges.append((f"{int(row_limit):,} row limit", False))
+    if guardrails.get("truncated"):
+        badges.append(("Truncated at row limit", True))
+    spans = "".join(
+        f'<span class="guard-badge{" warn" if warn else ""}">{html.escape(text)}</span>'
+        for text, warn in badges
+    )
+    st.markdown(f'<div class="guard-badges">{spans}</div>', unsafe_allow_html=True)
+
+
+def render_query_details(task, task_id):
+    with st.expander(f"Query details · {task_id}"):
+        render_guardrail_badges(task)
+        st.write(f"**Status:** {task.get('status', 'unknown')}")
+        if task.get("execution_ms") is not None:
+            st.caption(f"Execution time: {task['execution_ms']} ms")
+        if task.get("explain_summary"):
+            st.caption(f"Execution plan: {task['explain_summary']}")
+        if task.get("goal"):
+            st.caption(f"Goal: {task['goal']}")
+        st.code(task.get("sql") or "No query was produced.", language="sql")
+        if task.get("corrections"):
+            st.caption(f"Corrections: {task['corrections']}")
+        if task.get("error"):
+            st.error(f"{task.get('error_code') or 'error'}: {task['error']}")
+
+
+def render_task_result(task, index, message_id, chart_limit, question):
+    task_id = task.get("task_id", f"task_{index + 1}")
+    status = task.get("status", "unknown")
+    error_code = task.get("error_code") or ""
+    error_msg = task.get("error") or ""
+    if status != "completed":
+        code = error_code or ("execution_error" if status == "execution_error" else "validation_error")
+        retryable = render_error_message(code, error_msg)
+        if retryable and question and code in RETRYABLE_TASK_ERRORS:
+            if st.button("Retry question", key=f"retry-task-{message_id}-{task_id}-{index}", width="stretch"):
+                st.session_state.suggested = question
+                st.rerun()
+    elif not task.get("rows"):
+        st.info("**No matching rows.** The query completed successfully but returned no rows for these filters.")
+    else:
+        chart = task.get("chart") if isinstance(task.get("chart"), dict) else {"type": "table"}
+        spec_type = chart.get("type")
+        default_view = spec_type if spec_type in VIEW_LABELS else "table"
+        key = f"view-{message_id}-{task_id}-{index}"
+        options = list(VIEW_LABELS)
+        selected = st.selectbox(
+            "View",
+            options,
+            index=options.index(default_view),
+            format_func=lambda value: VIEW_LABELS[value],
+            key=key,
+            label_visibility="collapsed",
+        )
+        render_visualization(task, selected, chart, chart_limit)
+        task_rows = task.get("rows") or []
+        task_columns = task.get("columns") or (list(task_rows[0]) if task_rows else [])
+        if task_rows and task_columns:
+            safe_task_id = task_id.replace(" ", "_").lower()
+            frame = pd.DataFrame(task_rows, columns=task_columns)
+            csv_bytes = frame.to_csv(index=False).encode("utf-8")
+            st.download_button(
+                f"Download {task_id} CSV",
+                data=csv_bytes,
+                file_name=f"pharmacy_analysis_{safe_task_id}.csv",
+                mime="text/csv",
+                key=f"dl_csv_{message_id}_{safe_task_id}_{index}",
+                width="stretch",
+            )
+    render_query_details(task, task_id)
+
+
+def render_plan_diff(result):
+    versions = result.get("plan_versions") or []
+    history = result.get("feedback_history") or []
+    if len(versions) < 2 and not history:
+        return
+    with st.expander(f"Plan revision diff ({len(versions)} versions)"):
+        if history:
+            st.caption("Feedback: " + " · ".join(f"“{item}”" for item in history))
+        if len(versions) >= 2:
+            st.code(plan_diff(versions), language="diff")
+        elif versions:
+            st.caption("Only one plan version is recorded.")
+
+
+def render_result(result, message_id="0", question=""):
+    tasks = result.get("results") or []
     if not tasks:
         return
-    chart_limit = int(st.session_state.get("query_settings", {}).get("chart_row_limit", 200))
-    for index, task in enumerate(tasks):
-        task_id = task.get("task_id", f"task_{index + 1}")
-                # ==========================================
-        # PRIVACY & COMPLIANCE SHIELD VISUALIZER
-        # ==========================================
-        error_msg = task.get("error") or ""
-        if task.get("status") != "completed" and error_msg:
-            error_lower = error_msg.lower()
-            
-            # Check for specific security guard triggers based on your db/schema.sql
-            is_security_block = any(
-                keyword in error_lower for keyword in [
-                    "password_hash", 
-                    "personal contact or identity", 
-                    "wildcard projections", 
-                    "data-modifying statements", 
-                    "session-control functions"
-                ]
-            )
-            
-            if is_security_block:
-                st.markdown(f"""
-                <div style="background-color: rgba(53, 109, 76, 0.08); border: 1px solid #356d4c; border-left: 4px solid #356d4c; border-radius: 6px; padding: 1rem; margin: 1rem 0;">
-                    <div style="display: flex; align-items: center; gap: 0.5rem; margin-bottom: 0.5rem;">
-                        <span style="font-size: 1.4rem;">🛡️</span>
-                        <strong style="color: #356d4c; font-size: 1.05rem; font-weight: 600;">Compliance Guard Activated</strong>
-                    </div>
-                    <p style="color: #20342a; margin: 0 0 0.5rem 0; font-size: 0.95rem; line-height: 1.5;">
-                        The system successfully intercepted and blocked a query attempting to access restricted data (e.g., <code>password_hash</code>, patient PII like <code>email</code>/<code>phone</code>, or wildcard <code>SELECT *</code>). 
-                        <br><em>This demonstrates built-in, safety-by-design compliance.</em>
-                    </p>
-                    <details style="margin-top: 0.75rem; color: #356d4c;">
-                        <summary style="cursor: pointer; font-weight: 500; font-size: 0.9rem;">View blocked query details</summary>
-                        <pre style="background: rgba(53, 109, 76, 0.05); padding: 0.75rem; border-radius: 4px; font-size: 0.8rem; margin-top: 0.5rem; overflow-x: auto; border: 1px solid rgba(53, 109, 76, 0.2);">{error_msg}</pre>
-                    </details>
-                </div>
-                """, unsafe_allow_html=True)
-            else:
-                st.warning(f"⚠️ **{task_id}**: {error_msg}")
-                
-        elif not task.get("rows"):
-            st.caption(f"{task_id}: The query completed with no matching rows.")
-        else:
-            chart = task.get("chart") if isinstance(task.get("chart"), dict) else {"type": "table"}
-            spec_type = chart.get("type")
-            default_view = spec_type if spec_type in VIEW_LABELS else "table"
-            key = f"view-{message_id}-{task_id}-{index}"
-            options = list(VIEW_LABELS)
-            default_index = options.index(default_view)
-            if len(tasks) > 1:
-                st.caption(task_id)
-            selected = st.selectbox("View", options, index=default_index, format_func=lambda value: VIEW_LABELS[value], key=key, label_visibility="collapsed")
-            render_visualization(task, selected, chart, chart_limit)
-            # ==========================================
-            # PRODUCTION-GRADE CSV EXPORT
-            # ==========================================
-            task_rows = task.get("rows", [])
-            task_columns = task.get("columns", [])
-            
-            if task_rows and task_columns:
-                # 1. Create a safe, descriptive filename
-                safe_task_id = task.get("task_id", f"task_{index + 1}").replace(" ", "_").lower()
-                filename = f"pharmacy_analysis_{safe_task_id}.csv"
-                
-                # 2. Efficient in-memory DataFrame creation (no disk I/O)
-                df = pd.DataFrame(task_rows, columns=task_columns)
-                csv_bytes = df.to_csv(index=False).encode("utf-8")
-                
-                # 3. Render the download button with a unique key to prevent Streamlit rerender bugs
-                st.download_button(
-                    label=f"📥 Download {task.get('task_id', 'Data')} as CSV",
-                    data=csv_bytes,
-                    file_name=filename,
-                    mime="text/csv",
-                    key=f"dl_csv_{message_id}_{safe_task_id}_{index}",
-                    use_container_width=True,
-                    type="secondary"
-                )
-            # ==========================================
-        with st.expander(f"Query details · {task_id}"):
-            st.write(f"**Status:** {task.get('status', 'unknown')}")
-            if task.get("execution_ms") is not None:
-                st.caption(f"Execution time: {task['execution_ms']} ms")
-            st.code(task.get("sql") or "No query was produced.", language="sql")
-            if task.get("corrections"):
-                st.caption(f"Corrections: {task['corrections']}")
-            if task.get("error"):
-                st.error(task["error"])
+    render_plan_diff(result)
+    settings = st.session_state.get("query_settings") or {}
+    chart_limit = int(settings.get("chart_row_limit", 200))
+    if len(tasks) > 1:
+        tabs = st.tabs([task.get("task_id") or f"task_{index + 1}" for index, task in enumerate(tasks)])
+        for index, (tab, task) in enumerate(zip(tabs, tasks)):
+            with tab:
+                render_task_result(task, index, message_id, chart_limit, question)
+    else:
+        render_task_result(tasks[0], 0, message_id, chart_limit, question)
     trace_id = result.get("trace_id")
+    host = settings.get("langfuse_host", "https://cloud.langfuse.com")
+    project_id = settings.get("langfuse_project_id")
+    url = trace_url(trace_id, host, project_id)
+    report_cols = st.columns(2)
+    with report_cols[0]:
+        st.download_button(
+            "Download JSON report",
+            data=build_report_json_text(question, result, url),
+            file_name=f"pharmacy_report_{message_id}.json",
+            mime="application/json",
+            key=f"dl-json-{message_id}",
+            width="stretch",
+        )
+    with report_cols[1]:
+        st.download_button(
+            "Download Markdown report",
+            data=build_report_markdown(question, result, url),
+            file_name=f"pharmacy_report_{message_id}.md",
+            mime="text/markdown",
+            key=f"dl-md-{message_id}",
+            width="stretch",
+        )
     if trace_id:
-        settings = st.session_state.get("query_settings", {})
-        host = settings.get("langfuse_host", "https://cloud.langfuse.com").rstrip("/")
-        project_id = settings.get("langfuse_project_id")
-        
-        if project_id:
-            trace_url = f"{host}/project/{project_id}/traces/{trace_id}"
-            st.markdown(f"🔍 [View execution trace in Langfuse]({trace_url})")
+        if url:
+            st.markdown(f"[View execution trace in Langfuse]({url})")
         else:
             st.caption(f"Langfuse Trace ID: `{trace_id}`")
-
-def handle_plan_action(message_id, action, feedback):
-    chat_id = st.session_state.chat_id
-    try:
-        with st.spinner("Running the approved analysis…" if action == "approve" else "Updating the plan…"):
-            response = api_post(f"/chats/{chat_id}/plan", {"action": action, "feedback": feedback})
-        if response.status_code >= 400:
-            raise RuntimeError(error_detail(response))
-        loaded = load_chat(chat_id)
-        st.session_state.messages = loaded["messages"]
-        st.session_state.pending_plan = loaded.get("pending_plan")
-    except Exception as error:
-        st.error(f"Could not update the plan: {error}")
-        return
-    st.rerun()
 
 
 def render_plan_actions(message):
     result = message.get("result") or {}
-    history = result.get("feedback_history") or []
-    if history:
-        st.caption("Feedback so far: " + " · ".join(f"“{item}”" for item in history))
-    if st.button("Approve plan", key=f"approve-{message['id']}", type="primary", use_container_width=True):
+    render_plan_diff(result)
+    if st.button("Approve plan", key=f"approve-{message['id']}", type="primary", width="stretch"):
         handle_plan_action(message["id"], "approve", "")
     feedback_key = f"feedback-{message['id']}"
-    feedback = st.text_area("Request changes to the plan", key=feedback_key, placeholder="Explain what to change, add or remove…", height=80)
+    feedback = st.text_area(
+        "Request changes to the plan",
+        key=feedback_key,
+        placeholder="Explain what to change, add or remove…",
+        height=80,
+    )
     cols = st.columns(2)
-    if cols[0].button("Send feedback", key=f"send-feedback-{message['id']}", use_container_width=True):
+    if cols[0].button("Send feedback", key=f"send-feedback-{message['id']}", width="stretch"):
         if not feedback or not feedback.strip():
             st.warning("Enter feedback before sending.")
         else:
             handle_plan_action(message["id"], "feedback", feedback.strip())
-    if cols[1].button("Cancel plan", key=f"cancel-{message['id']}", use_container_width=True):
+    if cols[1].button("Cancel plan", key=f"cancel-{message['id']}", width="stretch"):
         handle_plan_action(message["id"], "cancel", "")
+
+
+def render_overview():
+    try:
+        response = response_or_raise(api_get("/overview"))
+        data = response.json()
+    except Exception as error:
+        st.caption(f"Overview unavailable: {error}")
+        return
+    cols = st.columns(5)
+    cols[0].metric("Branches", f"{int(data.get('branch_count') or 0):,}")
+    cols[1].metric("30-day revenue", f"{float(data.get('revenue_30d') or 0):,.0f} MAD")
+    cols[2].metric("Low-stock items", f"{int(data.get('low_stock_count') or 0):,}")
+    cols[3].metric("Expiring ≤ 90 days", f"{int(data.get('expiring_90d_count') or 0):,}")
+    cols[4].metric("Return rate · 30d", f"{float(data.get('return_rate') or 0):.1f}%")
+    if data.get("reference_date"):
+        st.caption(f"Overview based on the reference date {data['reference_date']}.")
+
+
+def render_templates():
+    tabs = st.tabs(list(CURATED_TEMPLATES))
+    for tab, (domain, questions) in zip(tabs, CURATED_TEMPLATES.items()):
+        with tab:
+            for question in questions:
+                if st.button(question, key=f"template-{domain}-{question}", width="stretch"):
+                    st.session_state.suggested = question
+                    st.rerun()
+
+
+def render_audit_timeline():
+    events = st.session_state.get("audit_events") or []
+    if not events:
+        return
+    title = st.session_state.get("chat_title") or "Chat"
+    with st.expander(f"Audit timeline ({len(events)} events)"):
+        for event in events:
+            label = str(event.get("event_type") or "").replace("_", " ").title()
+            st.markdown(f"**{label}** · {event.get('created_at', '')}")
+            if event.get("detail"):
+                st.caption(event["detail"])
+        st.download_button(
+            "Download audit Markdown",
+            data=build_audit_markdown(title, events),
+            file_name="pharmacy_audit_timeline.md",
+            mime="text/markdown",
+            key=f"audit-md-{st.session_state.get('chat_id')}",
+            width="stretch",
+        )
 
 
 def show_error(error):
     st.error(f"Could not reach the analytics service: {error}. Check that the backend is running and try again.")
 
 
-if "chat_id" not in st.session_state:
-    st.session_state.chat_id = None
-if "messages" not in st.session_state:
-    st.session_state.messages = []
-if "pending_plan" not in st.session_state:
-    st.session_state.pending_plan = None
-if "theme" not in st.session_state:
-    st.session_state.theme = "Light"
-if "query_settings" not in st.session_state:
-    st.session_state.query_settings = {}
-
-apply_theme(st.session_state.theme)
+st.set_page_config(page_title="Dispensary Ledger", page_icon="✚", layout="wide", initial_sidebar_state="expanded")
+init_state()
+apply_theme(st.session_state.theme, bool(st.session_state.get("presentation_mode")))
 
 with st.sidebar:
     st.markdown('<p class="ledger-brand">Dispensary Ledger</p><p class="ledger-kicker">PHARMACY NETWORK · ANALYTICS</p>', unsafe_allow_html=True)
-    if st.button("＋  New chat", use_container_width=True, type="primary"):
-        try:
-            response = api_post("/chats", {"title": "New analysis"})
-            response.raise_for_status()
-            st.session_state.chat_id = response.json()["id"]
-            st.session_state.messages = []
-            st.session_state.pending_plan = None
-            st.rerun()
-        except Exception as error:
-            show_error(error)
+    if st.button("＋  New chat", width="stretch", type="primary"):
+        clear_chat_state()
+        st.rerun()
     st.markdown('<div class="ledger-rule"></div>', unsafe_allow_html=True)
     st.subheader("Recent chats")
     try:
-        chats = api_get("/chats").json().get("chats", [])
+        chats = response_or_raise(api_get("/chats")).json().get("chats", [])
         if not chats:
             st.caption("Your saved analyses will appear here.")
         for chat in chats:
-            if st.button(chat["title"], key=f"chat-{chat['id']}", use_container_width=True):
-                loaded = load_chat(chat["id"])
-                st.session_state.chat_id = chat["id"]
-                st.session_state.messages = loaded["messages"]
-                st.session_state.pending_plan = loaded.get("pending_plan")
-                st.rerun()
+            row = st.columns([0.78, 0.22])
+            with row[0]:
+                if st.button(
+                    chat["title"],
+                    key=f"chat-{chat['id']}",
+                    width="stretch",
+                    type="primary" if chat["id"] == st.session_state.chat_id else "secondary",
+                ):
+                    open_chat(chat["id"])
+            with row[1]:
+                with st.popover("⋯", key=f"chat-menu-{chat['id']}", width="stretch"):
+                    with st.form(f"rename-form-{chat['id']}", border=False):
+                        new_title = st.text_input("Chat name", value=chat["title"], max_chars=120, key=f"rename-{chat['id']}")
+                        if st.form_submit_button("Save name", width="stretch"):
+                            rename_chat_request(chat["id"], new_title)
+                    confirm = st.checkbox("Confirm delete", key=f"confirm-delete-{chat['id']}")
+                    if st.button("Delete chat", key=f"delete-{chat['id']}", disabled=not confirm, width="stretch"):
+                        delete_chat_request(chat["id"])
     except Exception as error:
         st.caption(f"Chat history unavailable: {error}")
+    if st.session_state.pending_plan:
+        if st.button("Unlock pending plan", key="unlock-sidebar", width="stretch"):
+            unlock_chat()
     st.markdown('<div class="ledger-rule"></div>', unsafe_allow_html=True)
-    st.selectbox("Appearance", ["Light", "Dark"], key="theme", on_change=st.rerun)
+    st.selectbox("Appearance", ["Light", "Dark"], key="theme")
     st.subheader("Query settings")
     st.caption(f"Backend · {API_URL}")
-    try:
-        query_settings = api_get("/config").json()
-        st.session_state.query_settings = query_settings
-        st.caption(f"Read-only · {query_settings['query_timeout_seconds']}s timeout · {query_settings['query_row_limit']:,} row limit · {query_settings['max_retries']} corrections")
-    except Exception:
-        st.caption("Query limits unavailable")
-    model_options = []
-    try:
-        model_options = api_get("/models").json().get("models", [])
-    except Exception:
-        pass
-    selected_model = st.selectbox("Tool-capable Groq model", [m["id"] for m in model_options], index=0 if model_options else None, key="selected_model", disabled=not model_options, help="Models are checked against Groq's live API for tool-calling support.")
-    if not model_options:
-        st.caption("No tool-capable models found. Check GROQ_API_KEY in the backend environment.")
+    if st.session_state.query_settings is None:
+        try:
+            st.session_state.query_settings = response_or_raise(api_get("/config")).json()
+        except Exception as error:
+            st.session_state.query_settings = {}
+            st.caption(f"Query limits unavailable: {error}")
+    query_settings = st.session_state.query_settings or {}
+    if query_settings:
+        st.caption(
+            f"Read-only · {query_settings.get('query_timeout_seconds', '?')}s timeout · "
+            f"{int(query_settings.get('query_row_limit', 0)):,} row limit · "
+            f"{query_settings.get('max_retries', '?')} corrections"
+        )
+    if st.session_state.models_cache is None:
+        try:
+            payload = response_or_raise(api_get("/models")).json()
+            st.session_state.models_cache = payload.get("models") or []
+            st.session_state.models_source = payload.get("source") or ""
+            st.session_state.models_error = ""
+        except Exception as error:
+            st.session_state.models_cache = []
+            st.session_state.models_error = str(error)
+    model_options = st.session_state.models_cache or []
+    if model_options:
+        model_ids = [model["id"] for model in model_options]
+        if st.session_state.get("selected_model") not in model_ids:
+            st.session_state.pop("selected_model", None)
+        default_index = next((index for index, model in enumerate(model_options) if model.get("default")), 0)
+        selected_model = st.selectbox(
+            "Groq model",
+            model_ids,
+            index=default_index,
+            key="selected_model",
+            help="Models come from the configured allowlist. Availability is checked with cached Groq discovery.",
+        )
+        if st.session_state.models_source == "fallback":
+            st.caption("Using the configured model allowlist; live model discovery is unavailable.")
+    else:
+        selected_model = None
+        st.selectbox("Groq model", ["No configured models available"], index=0, disabled=True, key="selected_model_empty")
+        st.caption("No models available. Check that the backend is running and GROQ_API_KEY is configured.")
+    if st.session_state.models_error:
+        st.caption(f"Model list unavailable: {st.session_state.models_error}")
 
-if st.session_state.chat_id is None:
-    try:
-        response = api_post("/chats", {"title": "New analysis"})
-        response.raise_for_status()
-        st.session_state.chat_id = response.json()["id"]
-    except Exception as error:
-        show_error(error)
+toolbar = st.columns([0.8, 0.2])
+with toolbar[1]:
+    st.toggle("Presentation mode", key="presentation_mode", help="Hide the sidebar, widen the page and enlarge charts.")
 
 st.title("Pharmacy analysis")
-if not st.session_state.messages:
+render_last_error()
+
+is_home = not st.session_state.messages
+if is_home:
+    render_overview()
     st.markdown('<div class="ledger-empty"><h2>What would you like to know?</h2><p>Ask about sales, stock, prescriptions, insurance coverage, or returns across your pharmacy network. You will review and approve a plain-language plan before any query runs.</p></div>', unsafe_allow_html=True)
-    suggestions = ["Which medicines sold most last winter?", "Show stock expiring in the next 90 days", "Compare monthly sales by branch in 2025"]
-    cols = st.columns(len(suggestions))
-    for col, suggestion in zip(cols, suggestions):
-        with col:
-            if st.button(suggestion, key=f"suggest-{suggestion}", use_container_width=True):
-                st.session_state.suggested = suggestion
-                st.rerun()
+    render_templates()
+else:
+    render_audit_timeline()
+    last_question = ""
+    for index, message in enumerate(st.session_state.messages):
+        with st.chat_message("user" if message["role"] == "user" else "assistant"):
+            if message["role"] == "user":
+                last_question = message["content"]
+            st.markdown(message["content"])
+            result = message.get("result")
+            if result:
+                status = result.get("status")
+                if status == "awaiting_approval":
+                    render_plan_actions(message)
+                elif status == "stale":
+                    st.warning("This plan is no longer active. Dismiss it to unlock the chat.")
+                    if st.button("Dismiss stale plan", key=f"dismiss-stale-{message.get('id', index)}", width="stretch"):
+                        unlock_chat()
+                elif status == "failed":
+                    code = result.get("error_code") or "execution_error"
+                    render_error_message(code, result.get("error") or "")
+                    if st.button("Unlock chat", key=f"unlock-failed-{message.get('id', index)}", width="stretch"):
+                        unlock_chat()
+                elif status == "cancelled":
+                    st.caption("No queries were run.")
+                elif result.get("results") is not None:
+                    render_result(result, message_id=str(message.get("id", index)), question=last_question)
 
-for index, message in enumerate(st.session_state.messages):
-    with st.chat_message("user" if message["role"] == "user" else "assistant"):
-        st.markdown(message["content"])
-        result = message.get("result")
-        if result:
-            if result.get("status") == "awaiting_approval":
-                render_plan_actions(message)
-            elif result.get("status") == "cancelled":
-                st.caption("No queries were run.")
-            elif result.get("results") is not None:
-                render_result(result, message_id=str(message.get("id", index)))
+if st.session_state.pending_plan and not any(
+    (message.get("result") or {}).get("status") == "awaiting_approval" for message in st.session_state.messages
+):
+    st.warning("A plan is still waiting in the background. Unlock the chat if you need to ask a new question.")
+    if st.button("Unlock chat", key="unlock-pending-banner", width="stretch"):
+        unlock_chat()
 
-has_pending = bool(st.session_state.get("pending_plan")) or any((message.get("result") or {}).get("status") == "awaiting_approval" for message in st.session_state.messages)
-prompt = st.chat_input("Ask a question about pharmacy operations…", disabled=not st.session_state.chat_id or not model_options or has_pending)
+has_pending = bool(st.session_state.get("pending_plan")) or any(
+    (message.get("result") or {}).get("status") == "awaiting_approval" for message in st.session_state.messages
+)
+prompt = st.chat_input(
+    "Ask a question about pharmacy operations…",
+    disabled=not model_options or has_pending,
+)
 if not prompt and st.session_state.get("suggested"):
     prompt = st.session_state.pop("suggested")
 if prompt:
-    with st.status("Preparing the analysis plan…", expanded=False) as status:
-        succeeded = False
-        try:
-            response = api_post(f"/chats/{st.session_state.chat_id}/messages", {"content": prompt, "model": selected_model})
-            if response.status_code >= 400:
-                raise RuntimeError(error_detail(response))
-            loaded = load_chat(st.session_state.chat_id)
-            st.session_state.messages = loaded["messages"]
-            st.session_state.pending_plan = loaded.get("pending_plan")
-            succeeded = True
-            status.update(label="Plan ready for review" if st.session_state.pending_plan else "Analysis complete", state="complete")
-        except Exception as error:
-            status.update(label="Request failed", state="error")
-            st.error(f"Could not reach the analytics service: {error}. Check that the backend is running and try again.")
-        if succeeded:
-            st.rerun()
+    model_to_use = st.session_state.pop("suggested_model", None) or selected_model
+    send_question(prompt, model_to_use)

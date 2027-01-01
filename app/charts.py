@@ -52,7 +52,7 @@ def _date_columns(columns: list[str], rows: list[dict], numeric: list[str]) -> l
     return dates
 
 
-def infer_chart_type(columns: list[str], rows: list[dict], goal: str = "", kpis: list[str] | None = None) -> str:
+def infer_chart_type(columns: list[str], rows: list[dict], goal: str = "") -> str:
     if not rows:
         return "table"
     columns = _columns_of(columns, rows)
@@ -75,7 +75,7 @@ def infer_chart_type(columns: list[str], rows: list[dict], goal: str = "", kpis:
         category_values = {row.get(category) for row in rows if row.get(category) is not None}
         y_values = [row.get(y_column) for row in rows if isinstance(row, dict) and _is_number(row.get(y_column))]
         non_negative = all(value >= 0 for value in y_values)
-        text = f"{goal} {' '.join(kpis or [])}".lower()
+        text = (goal or "").lower()
         if 1 <= len(category_values) <= 6 and non_negative and any(word in text for word in _SHARE_WORDS):
             return "pie"
         long_labels = any(isinstance(value, str) and len(value) > 18 for value in category_values) or len(category_values) > 8
@@ -89,7 +89,7 @@ def resolve_expected_type(task: dict, plan: dict, columns: list[str], rows: list
     output_format = (task or {}).get("output_format") or (plan or {}).get("output_format")
     if output_format in OUTPUT_FORMATS:
         return output_format
-    return infer_chart_type(columns, rows, goal=str((task or {}).get("goal") or (plan or {}).get("goal") or ""), kpis=(task or {}).get("kpis") or (plan or {}).get("kpis") or [])
+    return infer_chart_type(columns, rows, goal=str((task or {}).get("goal") or (plan or {}).get("goal") or ""))
 
 
 def _extract_json(text: str) -> dict:
@@ -142,7 +142,6 @@ def select_chart(model, *, trace_id: str | None, model_name: str | None, questio
     if not rows:
         return None
     goal = str((task or {}).get("goal") or (plan or {}).get("goal") or "")
-    kpis = (task or {}).get("kpis") or (plan or {}).get("kpis") or []
     expected = resolve_expected_type(task, plan, columns, rows)
     metadata = {"task_id": (task or {}).get("id"), "expected_type": expected, "row_count": len(rows), "columns": len(columns)}
     with observation("chart_selection", input={"question": question[:500], "task_goal": goal[:500], "columns": columns, "row_count": len(rows), "expected_type": expected}, metadata=metadata, trace_id=trace_id) as span:
@@ -153,7 +152,6 @@ def select_chart(model, *, trace_id: str | None, model_name: str | None, questio
         payload = {
             "question": question,
             "task_goal": goal,
-            "kpis": kpis,
             "expected_type": expected,
             "columns": columns,
             "row_count": len(rows),

@@ -66,6 +66,14 @@ class VectorDBQueries(BaseModel):
 class SQLDraft(BaseModel):
     query: str
 
+    @field_validator("query")
+    @classmethod
+    def _non_empty_query(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("query cannot be blank")
+        return value
+
 
 class SQLReview(BaseModel):
     ok: bool
@@ -111,6 +119,18 @@ class ChatMessageRequest(BaseModel):
 
 class ChatCreate(BaseModel):
     title: str = "New analysis"
+
+
+class ChatUpdate(BaseModel):
+    title: str = Field(min_length=1, max_length=120)
+
+    @field_validator("title")
+    @classmethod
+    def _non_empty_title(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("title cannot be blank")
+        return value
 
 
 class PlanAction(BaseModel):
