@@ -6,6 +6,12 @@ All notable changes to AskRx are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.0.1] - 2027-01-01
+
+### Security
+
+- Sanitized user-controlled values in log output to resolve 7 CodeQL `py/log-injection` findings.
+
 ## [1.0.0] - 2027-01-01
 
 ### Added

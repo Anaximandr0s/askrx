@@ -25,6 +25,7 @@ from app.errors import (
     AgentError,
     error_body,
 )
+from app.logging_safety import sanitize_log_value
 from app.models import ChatCreate, ChatMessageRequest, ChatUpdate, PlanAction
 from app.overview import normalize_overview, overview_query
 from app.policy import detect_policy_request
@@ -127,7 +128,7 @@ def _delete_message(message_id: int):
         with _connect_chat() as connection, connection.cursor() as cursor:
             cursor.execute("DELETE FROM chat_messages WHERE id=%s", (message_id,))
     except Exception:
-        logger.exception("Could not remove unsaved user message %s", message_id)
+        logger.exception("Could not remove unsaved user message %s", sanitize_log_value(message_id))
 
 
 def _update_latest_pending(chat_id: str, updates: dict):
@@ -252,7 +253,7 @@ def _supported_models(validate: bool = True) -> list[dict[str, Any]]:
                 model["available"] = model["id"] in remote_ids
             _model_cache.update(until=now + 600, models=models, source="remote")
         except Exception as error:
-            logger.warning("Groq model discovery failed, using configured allowlist: %s", error)
+            logger.warning("Groq model discovery failed, using configured allowlist: %s", sanitize_log_value(error))
             _model_cache.update(until=now + 30, models=models, source="fallback")
         return _model_cache["models"]
 
@@ -274,7 +275,7 @@ async def lifespan(app: FastAPI):
 app = FastAPI(
     title="AskRx",
     description="Human-in-the-loop, governed Text-to-SQL analytics for pharmacy networks.",
-    version="1.0.0",
+    version="1.0.1",
     lifespan=lifespan,
 )
 
@@ -360,7 +361,7 @@ def delete_chat(chat_id: str):
     try:
         app.state.agent.checkpointer.delete_thread(chat_id)
     except Exception:
-        logger.exception("Could not delete checkpoint thread for chat %s", chat_id)
+        logger.exception("Could not delete checkpoint thread for chat %s", sanitize_log_value(chat_id))
     with _connect_chat() as connection, connection.cursor() as cursor:
         cursor.execute("DELETE FROM chats WHERE id=%s RETURNING id", (chat_id,))
         row = cursor.fetchone()
@@ -406,7 +407,7 @@ def get_chat(chat_id: str):
         if _has_pending(snapshot):
             pending = plan_approval_payload(snapshot.values or {})
     except Exception:
-        logger.exception("Could not read checkpoint state for chat %s", chat_id)
+        logger.exception("Could not read checkpoint state for chat %s", sanitize_log_value(chat_id))
     if state_checked and pending is None and not _chat_is_active(chat_id):
         _reconcile_stale_plans(chat_id)
     with _connect_chat() as connection, connection.cursor() as cursor:
@@ -512,7 +513,7 @@ def send_message(chat_id: str, request: ChatMessageRequest):
         try:
             snapshot = app.state.agent.get_state(config)
         except Exception as error:
-            logger.exception("Could not read checkpoint state for chat %s", chat_id)
+            logger.exception("Could not read checkpoint state for chat %s", sanitize_log_value(chat_id))
             raise AgentError(EXECUTION_ERROR, "Could not load the chat state. Try again.", 503) from error
         if _has_pending(snapshot):
             raise HTTPException(
@@ -573,11 +574,11 @@ def send_message(chat_id: str, request: ChatMessageRequest):
             raise
         except AgentError as error:
             _delete_message(current_id)
-            logger.warning("Agent run failed for chat %s: %s", chat_id, error.message)
+            logger.warning("Agent run failed for chat %s: %s", sanitize_log_value(chat_id), sanitize_log_value(error.message))
             raise
         except Exception as error:
             _delete_message(current_id)
-            logger.exception("Unexpected agent failure for chat %s", chat_id)
+            logger.exception("Unexpected agent failure for chat %s", sanitize_log_value(chat_id))
             raise AgentError(EXECUTION_ERROR, "The analysis failed unexpectedly. Please try again.", 502) from error
         finally:
             flush_tracing()
@@ -595,7 +596,7 @@ def plan_action(chat_id: str, request: PlanAction):
         try:
             snapshot = app.state.agent.get_state(config)
         except Exception as error:
-            logger.exception("Could not read checkpoint state for chat %s", chat_id)
+            logger.exception("Could not read checkpoint state for chat %s", sanitize_log_value(chat_id))
             raise AgentError(EXECUTION_ERROR, "Could not load the chat state. Try again.", 503) from error
         if not _has_pending(snapshot):
             raise HTTPException(status_code=409, detail="There is no plan awaiting approval for this chat.")
@@ -655,11 +656,11 @@ def plan_action(chat_id: str, request: PlanAction):
             raise
         except AgentError as error:
             _fail_pending_plan(chat_id, request.action, request.feedback, error.code, error.message)
-            logger.warning("Plan action failed for chat %s: %s", chat_id, error.message)
+            logger.warning("Plan action failed for chat %s: %s", sanitize_log_value(chat_id), sanitize_log_value(error.message))
             raise
         except Exception as error:
             _fail_pending_plan(chat_id, request.action, request.feedback, EXECUTION_ERROR, "The plan update failed unexpectedly. Please try again.")
-            logger.exception("Unexpected plan action failure for chat %s", chat_id)
+            logger.exception("Unexpected plan action failure for chat %s", sanitize_log_value(chat_id))
             raise AgentError(EXECUTION_ERROR, "The plan update failed unexpectedly. Please try again.", 502) from error
         finally:
             flush_tracing()
@@ -679,7 +680,7 @@ def unlock_chat(chat_id: str):
             if had_pending:
                 app.state.agent.invoke(Command(resume={"action": "cancel", "feedback": ""}), config=config)
         except Exception:
-            logger.exception("Could not clear pending checkpoint for chat %s", chat_id)
+            logger.exception("Could not clear pending checkpoint for chat %s", sanitize_log_value(chat_id))
         _dismiss_plan_messages(chat_id)
         if had_pending:
             _log_audit_event(
